@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>河谷纪事 · 人物图鉴</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #122522;
+      color: #ffedca;
+      max-width: 920px;
+      padding: 24px;
+      margin: auto;
+      font: 15px system-ui;
+    }
+    h2 {
+      margin: 0 0 5px;
+      letter-spacing: 3px;
+      font: bold 26px serif;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    article {
+      background: #283e35;
+      border: 1px solid #827354;
+      text-align: center;
+      padding-bottom: 11px;
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    canvas {
+      background: radial-gradient(ellipse, #d8cfad, #9a916e);
+      display: block;
+      width: 100%;
+      margin-bottom: 9px;
+    }
+    small {
+      display: block;
+      color: #c5c7ae;
+      margin-top: 3px;
+    }
+    button {
+      background: #304a3d;
+      color: inherit;
+      border: 1px solid #81744e;
+      border-radius: 5px;
+      cursor: pointer;
+      padding: 8px 11px;
+      margin: 0 0 6px 5px;
+    }
+    aside {
+      float: right;
+    }
+    footer,
+    p {
+      color: #d0c4aa;
+      font-size: 13px;
+    }
+    footer {
+      margin-top: 16px;
+    }
+    a {
+      color: #ecce87;
+    }
+    @media (max-width: 650px) {
+      main {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      body {
+        padding: 12px;
+      }
+      aside {
+        float: none;
+      }
+    }
+  </style>
+  <aside>
+    <button onclick="turn = (turn + 45) % 360">转向 45°</button
+    ><button
+      onclick="
+        paused = !paused;
+        this.textContent = paused ? '继续动作' : '暂停动作';
+      "
+    >
+      暂停动作
+    </button>
+  </aside>
+  <h2>河谷纪事 · 人物图鉴</h2>
+  <p>同一显示比例对比　 /　新版每帧 192 × 192　 /　八方向步行</p>
+  <main></main>
+  <footer>
+    模型改编自 Danimal 的 Flare NPCs　·　<a href="credits.html"
+      >素材署名与许可</a
+    >　·　<a href="../index.html">进入河谷</a>
+  </footer>
+  <script src="manifest.js"></script>
+  <script src="actors.js"></script>
+  <script src="fishing.js"></script>
+  <script>
+    let paused = false,
+      turn = 0;
+    async function init() {
+      await loadActors("valley/");
+      const old = new Image();
+      old.src = "../" + sources.farmeridle315[0];
+      await old.decode();
+      const cards = [];
+      for (const [title, desc, role, dir] of [
+        ["旧版农民", "32 × 42 放大参考", "old", 315],
+        ["新版农民", "草帽 · 赭色上衣", "farmer", 315],
+        ["伐木工", "肩扛木材", "porter", 315],
+        ["男村民", "蓝色短衫", "male", 315],
+        ["女村民", "赤陶色长裙", "female", 225],
+        ["渔夫", "农民装 · 垂钓", "farmer", 0],
+        ["营造师", "施工 · 采矿", "worker", 315],
+        ["伐木工", "林间作业", "forester", 315],
+        ["猎人", "农民装 · 观察兽群", "farmer", 315],
+      ]) {
+        const el = document.createElement("article");
+        el.innerHTML =
+          '<canvas width="244" height="180"></canvas>' +
+          title +
+          "<small>" +
+          desc +
+          "</small>";
+        document.querySelector("main").append(el);
+        let ctx = el.firstChild.getContext("2d");
+        cards.push((t) => {
+          const fish = title === "渔夫",
+            x = fish ? 60 : 122;
+          ctx.clearRect(0, 0, 244, 180);
+          ctx.fillStyle = "#36250f42";
+          ctx.beginPath();
+          ctx.ellipse(x, 150, 39, 10, 0, 0, 7);
+          ctx.fill();
+          if (role === "old") {
+            ctx.drawImage(old, 58, 9, 128, 168);
+            return;
+          }
+          const idle = role === "farmer";
+          actorFrame(
+            ctx,
+            role,
+            x,
+            150,
+            fish
+              ? 0
+              : dir +
+                  turn +
+                  (title === "猎人" ? [0, 45, 90, 45][Math.floor(t) % 4] : 0),
+            idle ? null : t * 1.2,
+            186,
+          );
+          if (fish) {
+            ctx.save();
+            ctx.translate(x, 150);
+            ctx.scale(1.95, 1.95);
+            fishingLine(ctx, 0, 0, t % 4);
+            ctx.restore();
+          }
+        });
+      }
+      let t = 1;
+      function render() {
+        cards.forEach((draw) => draw(t));
+        if (!paused) t += 1 / 32;
+      }
+      render();
+      setInterval(render, 1000 / 32);
+    }
+    init();
+  </script>
+</html>

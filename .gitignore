@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+*.log
+*.zip
+*.tar.gz
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+/openage/
+/openage-master/
+/nyan-master/
+/*.png

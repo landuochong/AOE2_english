@@ -1,0 +1,82 @@
+!version 0.2.0
+
+import engine.ability.type as abilities
+import engine.util.game_entity as entities
+import engine.util.game_entity_type as types
+import engine.util.path_type as paths
+import engine.util.terrain as terrain
+import engine.util.language.translated.type as text
+import engine.util.graphics as graphics
+import engine.util.sound as audio
+
+Foot(paths.PathType):
+    pass
+
+Villager(types.GameEntityType):
+    pass
+
+Building(types.GameEntityType):
+    pass
+
+Rest(abilities.Idle):
+    pass
+
+Walk(abilities.Move):
+    Ability.properties = {}
+    Move.speed = 1.0
+    Move.modes = {}
+    Move.path_type = Foot
+
+Face(abilities.Turn):
+    Turn.turn_speed = 180.0
+
+Medic(entities.GameEntity):
+    GameEntity.types = {Villager}
+    GameEntity.abilities = {Rest, Walk, Face}
+    GameEntity.modifiers = {}
+    GameEntity.variants = {}
+
+Shelter(entities.GameEntity):
+    GameEntity.types = {Building}
+    GameEntity.abilities = {Rest}
+    GameEntity.modifiers = {}
+    GameEntity.variants = {}
+
+Label(text.TranslatedString):
+    TranslatedString.translations = {}
+
+Silent(audio.Sound):
+    Sound.play_delay = 0.0
+    Sound.sounds = {}
+
+Ground(graphics.Terrain):
+    Terrain.sprite = "../../test/textures/test_terrain.terrain"
+
+Grass(terrain.Terrain):
+    Terrain.types = {}
+    Terrain.name = Label
+    Terrain.terrain_graphic = Ground
+    Terrain.sound = Silent
+    Terrain.ambience = {}
+    Terrain.path_costs = {Foot: 1}
+
+Water(Grass):
+    Terrain.path_costs = {Foot: 255}
+
+Gatherer(entities.GameEntity):
+    GameEntity.types = {Villager}
+    GameEntity.abilities = {Rest, Walk, Face}
+    GameEntity.modifiers = {}
+    GameEntity.variants = {}
+
+Lumberjack(Gatherer):
+    pass
+
+Miner(Gatherer):
+    pass
+
+Hunter(Gatherer):
+    pass
+
+Fisher(Gatherer):
+    pass

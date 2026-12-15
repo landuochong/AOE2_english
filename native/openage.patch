@@ -1,0 +1,166 @@
+diff --git a/libopenage/gamestate/demo/CMakeLists.txt b/libopenage/gamestate/demo/CMakeLists.txt
+index 1ef4ca0b..bbfe59df 100644
+--- a/libopenage/gamestate/demo/CMakeLists.txt
++++ b/libopenage/gamestate/demo/CMakeLists.txt
+@@ -1,5 +1,6 @@
+ add_sources(libopenage
+     demo_0.cpp
++    river_valley.cpp
+ 	tests.cpp
+ )
+ 
+diff --git a/libopenage/gamestate/demo/tests.cpp b/libopenage/gamestate/demo/tests.cpp
+index 31b1ea5e..bc2cec4d 100644
+--- a/libopenage/gamestate/demo/tests.cpp
++++ b/libopenage/gamestate/demo/tests.cpp
+@@ -2,10 +2,26 @@
+ 
+ #include "tests.h"
+ 
++#include <iostream>
++
+ #include "log/log.h"
+ #include "log/message.h"
+ 
+ #include "gamestate/demo/demo_0.h"
++#include "cvar/cvar.h"
++#include "gamestate/component/types.h"
++#include "gamestate/component/internal/position.h"
++#include "gamestate/system/move.h"
++#include "gamestate/entity_factory.h"
++#include "gamestate/game.h"
++#include "gamestate/game_entity.h"
++#include "gamestate/game_state.h"
++#include "gamestate/map.h"
++#include "gamestate/simulation.h"
++#include "testing/testing.h"
++#include "time/time_loop.h"
++
++import nyan;
+ 
+ 
+ namespace openage::gamestate::tests {
+@@ -16,6 +32,68 @@ void simulation_demo(int demo_id, const util::Path &path) {
+ 		simulation_demo_0(path);
+ 		break;
+ 
++	case 1: {
++		auto config = std::make_shared<cvar::CVarManager>(path);
++		auto simulation = std::make_shared<GameSimulation>(path, config, std::make_shared<time::TimeLoop>());
++		simulation->set_modpacks({"river"});
++		simulation->start();
++		auto state = simulation->get_game()->get_state();
++		auto loop = simulation->get_event_loop();
++		EntityFactory factory;
++		auto medic = factory.add_game_entity(loop, state, 0, "river.valley.Medic");
++		auto shelter = factory.add_game_entity(loop, state, 0, "river.valley.Shelter");
++		state->add_game_entity(medic);
++		state->add_game_entity(shelter);
++		TESTEQUALS(state->get_game_entities().size(), 2u);
++		TESTEQUALS(medic->has_component(component::component_t::MOVE), true);
++		TESTEQUALS(shelter->has_component(component::component_t::MOVE), false);
++		log::log(MSG(info) << "River valley: Medic + Shelter, foot grid " << state->get_map()->get_grid_id("river.valley.Foot"));
++		auto position = [](const std::shared_ptr<GameEntity> &entity) {
++			return std::dynamic_pointer_cast<component::Position>(entity->get_component(component::component_t::POSITION));
++		};
++		const coord::phys3 home{3, 3, 0};
++		const coord::phys3 camp{15, 3, 0};
++		position(shelter)->set_position(time::TIME_ZERO, home);
++		position(medic)->set_position(time::TIME_ZERO, home);
++		auto arrival = system::Move::move_default(medic, state, camp, time::TIME_ZERO);
++		TESTEQUALS(position(medic)->get_positions().get(arrival) == camp, true);
++		auto back = system::Move::move_default(medic, state, home, arrival);
++		TESTEQUALS(position(medic)->get_positions().get(arrival + back) == home, true);
++		log::log(MSG(info) << "Rescue round trip completed in " << (arrival + back).to_double() << " simulation seconds");
++		// Export sampled position curves for the offline playable opening.
++		const coord::phys3 depot{5, 8, 0};
++		auto trip = [&](const std::string &role, const coord::phys3 &site) {
++			auto worker = factory.add_game_entity(loop, state, 0, "river.valley." + role);
++			state->add_game_entity(worker);
++			auto pos = position(worker);
++			pos->set_position(time::TIME_ZERO, depot);
++			auto out = system::Move::move_default(worker, state, site, time::TIME_ZERO);
++			TESTEQUALS(pos->get_positions().get(out) == site, true);
++			auto start = out + 4;
++			auto duration = system::Move::move_default(worker, state, depot, start);
++			TESTEQUALS(pos->get_positions().get(start + duration) == depot, true);
++			auto sample = [&](time::time_t from, time::time_t length) {
++				std::cout << "[" << length.to_double();
++				for (int i = 0; i <= 32; ++i) {
++					auto point = pos->get_positions().get(from + length * i / 32);
++					std::cout << ",[" << point.ne.to_double() << "," << point.se.to_double() << "]";
++				}
++				std::cout << "]";
++			};
++			std::cout << "TRIP " << role << " [";
++			sample(time::TIME_ZERO, out);
++			std::cout << ",";
++			sample(start, duration);
++			std::cout << "]" << std::endl;
++		};
++		trip("Lumberjack", {1, 5, 0});
++		trip("Miner", {7, 3, 0});
++		trip("Hunter", {3, 11, 0});
++		trip("Fisher", {8, 10, 0});
++		simulation->stop();
++		break;
++	}
++
+ 	default:
+ 		log::log(MSG(err) << "Unknown renderer demo requested: " << demo_id << ".");
+ 		break;
+diff --git a/libopenage/gamestate/terrain_factory.cpp b/libopenage/gamestate/terrain_factory.cpp
+index d83ef924..aeb7b457 100644
+--- a/libopenage/gamestate/terrain_factory.cpp
++++ b/libopenage/gamestate/terrain_factory.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "terrain_factory.h"
+ 
++#include <algorithm>
+ #include <mutex>
+ 
+ #include "gamestate/api/terrain.h"
+@@ -214,7 +215,9 @@ std::shared_ptr<TerrainChunk> TerrainFactory::add_chunk(const std::shared_ptr<Ga
+ 	// TODO: Remove test texture references
+ 	// ==========
+ 	nyan::Object terrain_obj;
+-	if (test_terrains.empty()) {
++	const auto &mods = gstate->get_mod_manager()->get_load_order();
++	const bool river = std::find(mods.begin(), mods.end(), "river") != mods.end();
++	if (not river and test_terrains.empty()) {
+ 		build_test_terrains(gstate);
+ 	}
+ 
+@@ -223,7 +226,18 @@ std::shared_ptr<TerrainChunk> TerrainFactory::add_chunk(const std::shared_ptr<Ga
+ 	tiles.reserve(size[0] * size[1]);
+ 
+ 	static size_t test_chunk_index = 0;
+-	if (not test_terrains.empty()) {
++	if (river) {
++		auto db = gstate->get_db_view();
++		auto grass = db->get_object("river.valley.Grass");
++		auto water = db->get_object("river.valley.Water");
++		for (size_t i = 0; i < size[0] * size[1]; ++i) {
++			auto x = offset.ne + i % size[0];
++			auto y = offset.se + i / size[0];
++			bool wet = x == 9 and y != 7;
++			tiles.push_back({wet ? water : grass, test_terrain_paths.at(wet ? 1 : 0), terrain_elevation_t::zero()});
++		}
++	}
++	else if (not test_terrains.empty()) {
+ 		// use one of the modpack terrain textures
+ 		if (test_chunk_index >= layout_chunks.size()) {
+ 			test_chunk_index = 0;
+diff --git a/openage/testing/testlist.py b/openage/testing/testlist.py
+index b4dbdbd6..9f78910c 100644
+--- a/openage/testing/testlist.py
++++ b/openage/testing/testlist.py
+@@ -82,6 +82,7 @@ def tests_cpp():
+     yield "openage::datastructure::tests::concurrent_queue"
+     yield "openage::datastructure::tests::constexpr_map"
+     yield "openage::datastructure::tests::pairing_heap"
++    yield "openage::gamestate::tests::river_valley", "bridge construction and rescue routes"
+     yield "openage::job::tests::test_job_manager"
+     yield "openage::path::tests::path_node", "pathfinding"
+     yield "openage::path::tests::flow_field", "pathfinding"

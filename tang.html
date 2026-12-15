@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>大唐 · 城镇中心六级图鉴</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #ffe5ac;
+      background: #122522;
+      font: 16px system-ui;
+    }
+    main {
+      max-width: 1500px;
+      margin: auto;
+      padding: 24px 3vw;
+    }
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font: 700 clamp(22px, 2.1vw, 36px) serif;
+      letter-spacing: 3px;
+      margin: 0;
+    }
+    button,
+    a {
+      font: inherit;
+      color: inherit;
+      background: #233d32;
+      cursor: pointer;
+      border: 1px solid #ba9856;
+      border-radius: 5px;
+      padding: 8px 14px;
+      text-decoration: none;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 20px auto 0;
+    }
+    #grid button {
+      display: block;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+      padding: 0;
+      background:
+        linear-gradient(#25432825, #20280840), url(art/15009_normal_grass.png);
+      background-size: cover;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      filter: drop-shadow(6px 8px 4px #18200869);
+    }
+    span {
+      display: block;
+      text-align: center;
+      padding: 10px;
+      background: #142c27f5;
+      font: 600 19px serif;
+      letter-spacing: 2px;
+    }
+    button:hover,
+    button:focus-visible,
+    a:hover {
+      border-color: #ffeab9;
+      color: white;
+    }
+    dialog {
+      padding: 0;
+      background: #142c27;
+      color: #ffe5ac;
+      width: min(95vw, 1290px);
+      border: 1px solid #ba9856;
+    }
+    dialog::backdrop {
+      background: #000b;
+    }
+    dialog canvas {
+      height: min(71vh, 65vw);
+      object-fit: contain;
+    }
+    #stage {
+      background: url(art/15009_normal_grass.png);
+    }
+    nav {
+      padding: 12px;
+    }
+    @media (max-width: 750px) {
+      #grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 7px;
+      }
+      span {
+        font-size: 14px;
+        padding: 8px 1px;
+      }
+      button,
+      a {
+        font-size: 13px;
+        padding: 6px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>大唐 · 城镇中心六级图鉴</h1>
+      <button id="scale">按游戏尺寸查看</button>
+    </header>
+    <section id="grid"></section>
+  </main>
+  <dialog>
+    <div id="stage"></div>
+    <nav>
+      <button id="prev">← 上一级</button><b></b
+      ><button id="next">下一级 →</button><a target="_blank">查看原图</a
+      ><button id="exit">关闭</button>
+    </nav>
+  </dialog>
+  <script>
+    const labels = [
+      "村落 · 茅屋",
+      "集镇 · 木厅",
+      "城镇 · 县衙",
+      "城市 · 府衙",
+      "王都 · 王府",
+      "帝国 · 皇宫",
+    ];
+    const $ = (q) => document.querySelector(q),
+      modal = $("dialog");
+    let small = false,
+      current = 0;
+    async function sprite(i) {
+      const c = new Image();
+      c.src = "art/tang/sprite-" + (i + 1) + ".png";
+      await c.decode();
+      return {
+        c,
+        l: 0,
+        t: 0,
+        w: c.width,
+        h: c.height,
+        src: "art/tang/" + (i + 1) + ".png",
+      };
+    }
+    let sprites = [];
+    function draw(i, full = false) {
+      const s = sprites[i],
+        c = document.createElement("canvas"),
+        ctx = c.getContext("2d");
+      const W = (c.width = full ? 2400 : 1200),
+        H = (c.height = full ? 1550 : 800);
+      const ratio =
+        small && !full
+          ? Math.min(
+              0.94,
+              [152, 178, 208, 238, 275, 318][i] /
+                ($("#grid").clientWidth / 3 - 10),
+            )
+          : 1;
+      const f = Math.min((W * 0.93 * ratio) / s.w, (H * 0.88) / s.h);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        s.c,
+        (W - f * s.w) / 2 - s.l * f,
+        (H - f * s.h) * 0.58 - s.t * f,
+        f * s.c.width,
+        f * s.c.height,
+      );
+      return c;
+    }
+    function show(i) {
+      current = (i + 6) % 6;
+      $("#stage").replaceChildren(draw(current, true));
+      $("nav b").textContent = labels[current];
+      $("nav a").href = sprites[current].src;
+      if (!modal.open) modal.showModal();
+    }
+    function render() {
+      $("#grid").replaceChildren(
+        ...labels.map((name, i) => {
+          const button = document.createElement("button"),
+            cap = document.createElement("span");
+          cap.textContent = "0" + (i + 1) + "　" + name;
+          button.append(draw(i), cap);
+          button.onclick = () => show(i);
+          return button;
+        }),
+      );
+    }
+    $("#scale").onclick = () => {
+      small = !small;
+      $("#scale").textContent = small ? "查看高清细节" : "按游戏尺寸查看";
+      render();
+    };
+    $("#prev").onclick = () => show(current - 1);
+    $("#next").onclick = () => show(current + 1);
+    $("#exit").onclick = () => modal.close();
+    onkeydown = (e) => {
+      if (modal.open && ["ArrowLeft", "ArrowRight"].includes(e.key))
+        show(current + (e.key === "ArrowLeft" ? -1 : 1));
+    };
+    Promise.all(labels.map((_, i) => sprite(i))).then((a) => {
+      sprites = a;
+      render();
+    });
+  </script>
+</html>

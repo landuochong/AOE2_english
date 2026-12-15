@@ -1,0 +1,25 @@
+# openage modpack definition file
+
+file_version = "2"
+
+[info]
+name = "river"
+version = "0.1.0"
+versionstr = "0.1.0"
+repo = "river"
+
+[assets]
+include = [
+    "**",
+]
+exclude = []
+
+[dependency]
+modpacks = []
+
+[conflict]
+modpacks = []
+
+[authors]
+
+[authorgroups]

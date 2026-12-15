@@ -1,0 +1,13 @@
+diff --git a/nyan/CMakeLists.txt b/nyan/CMakeLists.txt
+index de0b3da..3fcf6a0 100644
+--- a/nyan/CMakeLists.txt
++++ b/nyan/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ # source file configuration
+ # for the resulting nyan library
+ 
+-if (APPLE)
++if (APPLE AND NOT FLEX_EXECUTABLE)
+ 	execute_process(COMMAND brew --prefix flex
+ 	                OUTPUT_VARIABLE BREW_FLEX_HOME
+ 	                OUTPUT_STRIP_TRAILING_WHITESPACE)

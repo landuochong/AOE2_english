@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>河谷纪事 · 城镇中心图鉴</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #ffe5ac;
+      background: #122522;
+      font: 16px system-ui;
+    }
+    main {
+      max-width: 1500px;
+      margin: auto;
+      padding: 24px 3vw;
+    }
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font: 700 clamp(22px, 2.1vw, 36px) serif;
+      letter-spacing: 3px;
+      margin: 0;
+    }
+    button,
+    a {
+      font: inherit;
+      color: inherit;
+      background: #233d32;
+      cursor: pointer;
+      border: 1px solid #ba9856;
+      border-radius: 5px;
+      padding: 8px 14px;
+      text-decoration: none;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 20px auto 0;
+    }
+    #grid button {
+      display: block;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+      padding: 0;
+      background:
+        linear-gradient(#25432825, #20280840), url(art/15009_normal_grass.png);
+      background-size: cover;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      filter: drop-shadow(6px 8px 4px #18200869);
+    }
+    span {
+      display: block;
+      text-align: center;
+      padding: 10px;
+      background: #142c27f5;
+      font: 600 19px serif;
+      letter-spacing: 2px;
+    }
+    button:hover,
+    button:focus-visible,
+    a:hover {
+      border-color: #ffeab9;
+      color: white;
+    }
+    dialog {
+      padding: 0;
+      background: #142c27;
+      color: #ffe5ac;
+      width: min(95vw, 1290px);
+      border: 1px solid #ba9856;
+    }
+    dialog::backdrop {
+      background: #000b;
+    }
+    dialog canvas {
+      height: min(71vh, 65vw);
+      object-fit: contain;
+    }
+    #stage {
+      background: url(art/15009_normal_grass.png);
+    }
+    nav {
+      padding: 12px;
+    }
+    @media (max-width: 750px) {
+      #grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 7px;
+      }
+      span {
+        font-size: 14px;
+        padding: 8px 1px;
+      }
+      button,
+      a {
+        font-size: 13px;
+        padding: 6px;
+      }
+    }
+
+    #filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #filters [aria-pressed="true"] {
+      background: #ebce8a;
+      color: #152922;
+    }
+    #grid.compare {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #grid img,
+    #stage img {
+      width: 100%;
+      aspect-ratio: 1.55;
+      object-fit: contain;
+      display: block;
+      padding: 4%;
+      filter: drop-shadow(4px 6px 4px #18200875);
+    }
+    #grid.small img {
+      padding: 0 calc((100% - var(--size)) / 2);
+      height: auto;
+      box-sizing: border-box;
+    }
+    #stage img {
+      height: min(72vh, 65vw);
+      padding: 1%;
+    }
+    @media (max-width: 750px) {
+      .compare span {
+        font-size: 12px;
+        letter-spacing: 0;
+      }
+      span em {
+        display: block;
+      }
+      #filters {
+        gap: 4px;
+      }
+    }
+    span em {
+      font-style: normal;
+      color: #c6d9b4;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>河谷纪事 · 城镇中心图鉴</h1>
+      <div id="filters">
+        <button>同级对比</button><button>大唐</button><button>法兰克</button
+        ><button>拜占庭</button>
+      </div>
+      <button id="scale">预览相对大小</button>
+    </header>
+    <section id="grid"></section>
+  </main>
+  <dialog>
+    <div id="stage"></div>
+    <nav>
+      <button id="prev">← 上一级</button><b></b
+      ><button id="next">下一级 →</button><a target="_blank">查看原图</a
+      ><a id="alpha" download>下载透明图</a><button id="exit">关闭</button>
+    </nav>
+  </dialog>
+  <script>
+    const $ = (q) => document.querySelector(q),
+      grid = $("#grid"),
+      modal = $("dialog");
+    const names = ["大唐", "法兰克", "拜占庭"],
+      dirs = ["tang", "franks", "byzantium"],
+      levels = ["村落", "集镇", "城镇", "城市", "王都", "帝国"];
+    const kinds = [
+      ["茅屋", "木厅", "县衙", "府衙", "王府", "皇宫"],
+      ["农舍", "木构长厅", "市政厅", "石砌城馆", "皇家城堡", "帝国皇宫"],
+      ["石屋", "议事厅", "行政厅", "穹顶市政厅", "紫宫", "大皇宫"],
+    ];
+    let nation = 0,
+      level = 0,
+      small = false;
+    function asset(n, i, transparent = true) {
+      return (
+        "art/" +
+        dirs[n] +
+        "/" +
+        (transparent ? "sprite-" : "") +
+        (i + 1) +
+        ".png"
+      );
+    }
+    function show(n, i) {
+      nation = n;
+      level = (i + 6) % 6;
+      const img = new Image();
+      img.src = asset(n, level);
+      img.alt = kinds[n][level];
+      $("#stage").replaceChildren(img);
+      $("nav b").textContent =
+        names[n] + " · " + levels[level] + " · " + kinds[n][level];
+      $("nav a").href = asset(n, level, false);
+      $("#alpha").href = img.src;
+      $("#alpha").download = dirs[n] + "-" + (level + 1) + ".png";
+      if (!modal.open) modal.showModal();
+    }
+    const filters = [...document.querySelectorAll("#filters button")];
+    function render(f) {
+      filters.forEach((b, i) => b.setAttribute("aria-pressed", i === f));
+      grid.replaceChildren();
+      grid.classList.toggle("compare", !f);
+      for (let i = 0; i < 6; i++)
+        for (let n = 0; n < 3; n++) {
+          if (f && f - 1 !== n) continue;
+          const b = document.createElement("button"),
+            img = new Image(),
+            cap = document.createElement("span");
+          img.src = asset(n, i);
+          img.alt = kinds[n][i];
+          img.style.setProperty("--size", [44, 52, 60, 69, 81, 94][i] + "%");
+          cap.innerHTML =
+            "<em>0" +
+            (i + 1) +
+            " " +
+            levels[i] +
+            " </em> " +
+            (f ? "" : names[n] + " · ") +
+            kinds[n][i];
+          b.append(img, cap);
+          b.onclick = () => show(n, i);
+          grid.append(b);
+        }
+    }
+    filters.forEach((b, i) => (b.onclick = () => render(i)));
+    $("#scale").onclick = () => {
+      small = !small;
+      grid.classList.toggle("small", small);
+      $("#scale").textContent = small ? "查看高清细节" : "预览相对大小";
+    };
+    $("#prev").onclick = () => show(nation, level - 1);
+    $("#next").onclick = () => show(nation, level + 1);
+    $("#exit").onclick = () => modal.close();
+    onkeydown = (e) => {
+      if (modal.open && ["ArrowLeft", "ArrowRight"].includes(e.key))
+        show(nation, level + (e.key === "ArrowLeft" ? -1 : 1));
+    };
+    render(0);
+  </script>
+</html>

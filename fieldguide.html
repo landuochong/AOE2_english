@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>河谷纪事 · 风物志</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      padding: 24px;
+      background: #112723;
+      color: #fff3ce;
+      font: 15px system-ui;
+      max-width: 1120px;
+    }
+    a {
+      color: #e0bd7f;
+      text-underline-offset: 4px;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin: 0 0 20px;
+    }
+    h1 {
+      margin: 0 auto 0 0;
+      font: bold 27px serif;
+      letter-spacing: 4px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    article,
+    figure {
+      margin: 0;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #203c32;
+      border: 1px solid #716447;
+      text-align: center;
+      padding-bottom: 11px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      background: radial-gradient(ellipse at 50% 60%, #eadfb7, #ac9d78);
+      margin-bottom: 9px;
+    }
+    b {
+      font: bold 19px serif;
+      letter-spacing: 3px;
+    }
+    small {
+      display: block;
+      color: #c5ccb2;
+      margin-top: 4px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 9px;
+    }
+    button,
+    select {
+      background: #27483d;
+      color: #ffe4ae;
+      border: 1px solid #947d54;
+      padding: 8px 13px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    h2 {
+      font: bold 20px serif;
+      letter-spacing: 3px;
+      margin: 24px 0 12px;
+    }
+    aside {
+      float: right;
+      margin-top: 16px;
+    }
+    footer {
+      padding: 22px 0;
+    }
+    #map {
+      display: none;
+    }
+    @media (max-width: 660px) {
+      body {
+        padding: 12px;
+      }
+      main {
+        gap: 5px;
+      }
+      article small {
+        display: none;
+      }
+      b {
+        font-size: 15px;
+      }
+      section {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      aside {
+        float: none;
+      }
+    }
+  </style>
+  <nav>
+    <h1>河谷纪事 · 风物志</h1>
+    <select aria-label="对比建筑"></select
+    ><a href="centers.html">六级城镇</a><a href="art/people.html">村民图鉴</a
+    ><a href="index.html">进入河谷</a>
+  </nav>
+  <main></main>
+  <aside>
+    <button onclick="direction = (direction + 45) % 360">转向 45°</button>
+    <button
+      onclick="
+        paused = !paused;
+        this.textContent = paused ? '继续' : '暂停';
+      "
+    >
+      暂停
+    </button>
+  </aside>
+  <h2>河谷居民与动物</h2>
+  <section></section>
+  <footer>
+    <a href="art/credits.html">素材与许可</a
+    >　·　切换顶部建筑可对照三国样式。动物轮流展示走动和停留。
+  </footer>
+  <canvas id="map"></canvas>
+  <script src="art/manifest.js"></script>
+  <script src="world.js"></script>
+  <script src="valley.js"></script>
+  <script src="art/actors.js"></script>
+  <script>
+    const sel = document.querySelector("select"),
+      draws = [];
+    let direction = 315,
+      paused = false,
+      time = 0;
+    sel.innerHTML = names
+      .slice(0, branch)
+      .map((n, i) => i === 16 ? '' : '<option value="' + i + '">' + n + "</option>")
+      .join("");
+    function card(parent, title, w, h, draw) {
+      const el = document.createElement(
+        parent === "main" ? "article" : "figure",
+      );
+      el.innerHTML =
+        '<canvas width="' +
+        2 * w +
+        '" height="' +
+        2 * h +
+        '"></canvas>' +
+        title;
+      document.querySelector(parent).append(el);
+      const context = el.firstChild.getContext("2d");
+      context.scale(2, 2);
+      draws.push(() => {
+        c = context;
+        c.clearRect(0, 0, w, h);
+        draw();
+      });
+    }
+    ["大唐", "法兰克", "拜占庭"].forEach((name, n) =>
+      card(
+        "main",
+        "<b>" +
+          name +
+          "</b><small>" +
+          ["青瓦 · 朱柱 · 翘檐", "木构 · 斜顶 · 灰瓦", "红瓦 · 浅墙 · 圆顶"][
+            n
+          ] +
+          "</small>",
+        340,
+        266,
+        () => {
+          const k = Number(sel.value),
+            ratio = [0, 5, 6, 15, 16].includes(k) ? 1.17 : 1;
+          at(170, 190, (ratio * 287) / buildingSize(k), () =>
+            estate(k === 0 ? branch : k, 0, 0, time, n),
+          );
+        },
+      ),
+    );
+    const people = {
+      guard: "卫兵",
+      captain: "卫队长",
+      medic: "医师",
+      scout: "斥候",
+    };
+    for (const [key, label] of Object.entries({ ...people, ...animals }))
+      card("section", label, 155, 143, () => {
+        if (key in people) {
+          if (!actors[key]) return;
+          shadow(77, 122, 31, 9, 0.42);
+          actorFrame(c, key, 77, 122, direction, time, 151);
+        } else
+          animal(
+            key,
+            77,
+            113,
+            direction,
+            161,
+            time,
+            time % 6 < 3 || key === "bird" || key === "fish",
+          );
+      });
+    loadActors("art/valley/");
+    function render() {
+      draws.forEach((draw) => draw());
+      if (!paused) time += 1 / 24;
+    }
+    render();
+    setInterval(render, 1000 / 24);
+  </script>
+</html>
