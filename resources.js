@@ -1,4 +1,4 @@
-// A node supplies one manual trip or a batch of automatic production.
+// A node supplies one trip by the player or an assigned villager.
 // Recovery times use the saved simulation clock, so a pause freezes them.
 const grove = [
   [32, -1, "tree6", 1.04],
@@ -19,8 +19,23 @@ const deposits = [
 function initResources() {
   g.resources ??= [];
   for (const [i, { capacity }] of deposits.entries())
-    g.resources[i] ??= { ready: Array(capacity).fill(0), buffer: 0 };
-  g.millTrips ??= {};
+    g.resources[i] ??= { ready: Array(capacity).fill(0) };
+  g.workers ??= [];
+  g.autoLabor ??= {
+    enabled: true,
+    reserves: [200, 200, 100],
+    next: g.time + 30,
+  };
+  // Settle legacy raw materials once. No automatic job survives migration.
+  for (const i of [0, 1]) {
+    const store = g.resources[i];
+    if (store.buffer) changeStock("旧版原料结转", sites[i].item, store.buffer);
+    delete store.buffer;
+  }
+  for (const trip of Object.values(g.millTrips || {}))
+    if (trip.harvested && !trip.delivered)
+      changeStock("旧版原料结转", 0, deposits[0].units);
+  delete g.millTrips;
   while (g.resources[0].ready.length < grove.length)
     g.resources[0].ready.push(0);
   // null marks a depleted, non-renewable node. Preserve living trees and
@@ -52,10 +67,12 @@ function available(i, excludeJob = false) {
   const reserved =
     excludeJob && g.job?.i === i && !g.job.harvested ? g.job.node : -1;
   const claimed =
-    i === 0 && excludeJob
+    i < 2 && excludeJob
       ? new Set(
-          Object.values(g.millTrips)
-            .filter((trip) => !trip.harvested)
+          g.workers
+            .filter(
+              (trip) => trip.i === i && trip.node != null && !trip.harvested,
+            )
             .map((trip) => trip.node),
         )
       : null;
@@ -93,34 +110,14 @@ function harvest(j) {
   if (j.i === 0) g.resources[0].stumps[j.node] = g.time;
   j.harvested = true;
 }
-function supply(i, demand, consume) {
-  if (!demand) return 0;
-  const store = g.resources[i];
-  // Only timber physically delivered by a worker can be processed.
-  if (i === 0) {
-    const amount = Math.min(demand, store.buffer);
-    if (consume) store.buffer -= amount;
-    return amount;
-  }
-  const { units, recovery } = deposits[i],
-    nodes = available(i, true);
-  const amount = Math.min(demand, store.buffer + nodes.length * units);
-  if (consume) {
-    while (store.buffer < amount) {
-      store.ready[nodes.shift()] = g.time + recovery;
-      store.buffer += units;
-    }
-    store.buffer -= amount;
-  }
-  return amount;
-}
 function drawGrove() {
   const j = g.job;
   const cuts = new Map();
   if (j?.i === 0 && !j.harvested)
     cuts.set(j.node, j.t - (j.outTime ?? sites[0].out[0]));
-  for (const trip of Object.values(g.millTrips)) {
-    if (!trip.harvested) cuts.set(trip.node, trip.t - trip.travel);
+  for (const w of g.workers) {
+    if (w.i === 0 && w.node != null && !w.harvested)
+      cuts.set(w.node, w.phase === "work" ? (4 * w.t) / w.work : 0);
   }
   const rx = innerWidth / 2 / S + 95,
     ry = innerHeight / 2 / S + 175;
@@ -173,6 +170,14 @@ function drawTree(k, elapsed = 0) {
     }
   });
 }
+const rockSlots = [
+  [-8, 3],
+  [12, -8],
+  [-25, -9],
+  [22, 3],
+  [-32, 1],
+  [33, -12],
+];
 function drawMine() {
   const n = available(1).length;
   const frac = n / deposits[1].capacity;
@@ -208,14 +213,8 @@ function drawMine() {
     if (i % 6 === 0) sprite("rock" + (i % 5), x, y, 0.16 + 0.06 * Math.cos(i));
   }
   if (n) sprite("ore", 0, 9 + 7 * frac, 0.28 + 0.61 * frac);
-  for (const [i, [x, y]] of [
-    [-8, 3],
-    [12, -8],
-    [-25, -9],
-    [22, 3],
-    [-32, 1],
-    [33, -12],
-  ].entries()) {
-    if (i < n) sprite("rock" + (i % 5), x, y, 0.86 + 0.13 * Math.sin(i));
+  for (const [i, [x, y]] of rockSlots.entries()) {
+    if (isReady(1, i))
+      sprite("rock" + (i % 5), x, y, 0.86 + 0.13 * Math.sin(i));
   }
 }

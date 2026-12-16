@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>河谷纪事 · 0 A.D. 美术试样</title>
+<style>
+*{box-sizing:border-box}body{background:#0e211f;color:#f3edda;margin:0;font:15px/1.55 system-ui,"PingFang SC",sans-serif}main{max-width:1140px;margin:auto;padding:26px 30px}header,.bar,.buttons{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font:600 29px/1.5 Georgia,"Songti SC",serif;letter-spacing:1px}h2{font-size:18px}header{padding-bottom:16px;border-bottom:1px solid #bca06366}i{font:600 12px/2 system-ui;letter-spacing:3px;color:#e2bc70}small,footer{color:#b2c9bf;font-size:13px}a{color:#f0c57c;text-decoration:none}a:hover{text-decoration:underline}
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:17px 0 22px}figure{margin:0;background:#1b3631;border-radius:8px;overflow:hidden;border:1px solid #a58f5b61}
+figure img{display:block;width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:radial-gradient(ellipse at 47% 55%,#c3baa2,#877d65);filter:none}figcaption{padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:4px}
+button{color:#e3dfc9;padding:6px 13px;border:1px solid #b0965d66;border-radius:6px;background:#183732;cursor:pointer}button[aria-pressed=true]{color:#2d2515;background:#f0c77e}button:hover{border-color:#f0c77e}
+.strip{margin-top:12px;overflow:auto;border-radius:8px;border:1px solid #c4a05980}
+.scene{background:linear-gradient(#1e331233,#1b350e22),url(grass.png);width:100%;min-width:780px;position:relative;overflow:hidden}
+.unit{position:absolute;transform:translate(-50%,-100%);filter:drop-shadow(3px 5px 3px #17220db3)}
+.cap{position:absolute;bottom:10px;transform:translateX(-50%);background:#112820e8;color:#fff1cc;padding:3px 9px;border-radius:5px;font-size:13px;white-space:nowrap}
+footer{border-top:1px solid #ae996047;margin-top:20px;padding-top:12px} .note{margin-top:9px;color:#c0cfc6;font-size:13px}
+@media(max-width:840px){main{padding:16px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cards figure:last-child{grid-column:span 2}figure img{max-height:200px}}
+</style>
+<main><header><div><i>河谷纪事　/　美术测试</i><h1>0 A.D. 罗马单位与兵营</h1></div><small>正交视角 · 俯角 28°　/　单张 768 × 768</small></header>
+<section class="cards"></section>
+<div class="bar"><h2>草地上的显示效果</h2><div class="buttons"><button data-scale=".75">75%</button><button data-scale="1" aria-pressed="true">100%</button><button data-scale="1.5">150%</button><button data-scale="2">200%</button></div></div>
+<div class="strip"><div class="scene"></div></div>
+<p class="note">100% 按当前游戏中相近单位的占地估算。上排点击图片可看原图，下排可切换缩放比例。</p>
+<footer>模型及贴图 © <a href="https://www.wildfiregames.com/">Wildfire Games</a> · <a href="https://github.com/0ad/0ad/tree/61a3b9507d974084e6badb88a0826bd89a6d5b8b/binaries/data/mods/public/art">0 A.D. 美术源文件</a> · 重组与渲染样图采用 <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>　/　<a href="CREDITS.md">制作与署名</a><br>草地 © openage authors · 草地及合成画面采用 <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>　/　独立静态测试，未接入正式游戏</footer>
+</main>
+<script>
+const items=[["cart","投石车 · 展开",95,12,.80],["wagon","双马运输车",136,34,.84],["horse","骑兵",81,55,.95],["foot","剑士",42,70,.955],["hall","兵营",146,87,.85]];
+const scene=document.querySelector('.scene');
+for(const [id,name] of items)document.querySelector('.cards').insertAdjacentHTML('beforeend',`<figure><a href="${id}768.png"><img alt="${name}" src="${id}768.png"></a><figcaption>${name}<a href="${id}768.png">↗</a></figcaption></figure>`);
+function show(scale){
+scene.replaceChildren();scene.style.height=90+scale*119+"px";scene.style.minWidth=Math.max(780,545*scale)+"px";
+for(const [id,name,size,pos,bottom] of items){
+const img=new Image();img.src=id+"768.png";img.width=Math.round(size*scale);img.className="unit";img.alt=name;img.style.left=pos+"%";img.style.top=scene.clientHeight-52+size*scale*(1-bottom)+"px";scene.append(img);
+const text=document.createElement("span");text.className="cap";text.style.left=pos+"%";text.textContent=name;scene.append(text);
+}
+for(const btn of document.querySelectorAll('button'))btn.setAttribute('aria-pressed',Number(btn.dataset.scale)===scale);
+}
+document.querySelectorAll('button').forEach(btn=>btn.onclick=()=>show(+btn.dataset.scale));show(1);
+</script></html>

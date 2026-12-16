@@ -119,7 +119,7 @@ const { chromium } = require("playwright-core"),
     await reach(11);
     await reach(14);
     await p.click("#quest button");
-    await p.locator("dialog button").first().click();
+    await p.locator("[data-exchange]").first().click();
     assert.equal(await p.evaluate(() => g.q), 15);
     await p.evaluate(() => {
       action();

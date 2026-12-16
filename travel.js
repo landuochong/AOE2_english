@@ -1,6 +1,6 @@
 // A free walk never invokes mission completion. Keep its path in the save.
-function heroPath(x, y) {
-  let [a, b] = [g.x, g.y];
+function heroPath(x, y, origin = g) {
+  let [a, b] = [origin.x, origin.y];
   const points = [];
   // Redirect on a river crossing via the landing on the requested bank.
   if (!coastalMap())
@@ -30,7 +30,7 @@ function heroPath(x, y) {
   return points;
 }
 function walkTo(x, y) {
-  if (paused || g.job || g.build || move || siege || mode) return;
+  if (paused || g.build || move || (siege && !combatParty()) || mode) return;
   if (seaLocked(x)) return toast("先造渡船，再去外岛");
   if (!onLand(x, y)) return toast("请选择陆地，过河时会自动走桥");
   if (
@@ -41,6 +41,7 @@ function walkTo(x, y) {
     )
   )
     return toast("请点建筑旁的空地");
+  if (g.job) cancelGather(true);
   if (g.returning) {
     const r = g.returning;
     const route = pathTo(r.x, r.y);
@@ -70,7 +71,11 @@ function stopWalk() {
   save();
 }
 function tickWalk(dt) {
-  let remaining = dt * wolfPace() * ([4, 11].includes(g.q) ? 51 : 72);
+  let remaining =
+    dt *
+    wolfPace() *
+    (g.scouting && hasTroop("rider") ? 1.3 : 1) *
+    ([4, 11].includes(g.q) ? 51 : 72);
   while (remaining > 0 && g.walk.length) {
     const [x, y] = g.walk[0],
       dx = x - g.x,
@@ -126,9 +131,10 @@ function locateHero() {
   zoom(1);
 }
 window.addEventListener("keydown", (e) => {
-  if (!g || $("modal").open || e.repeat) return;
+  if (!g || $("modal").open || $("start").open || e.repeat) return;
   if (e.key === "Escape") {
     scoutingOrder = false;
+    if (g.job) return cancelGather();
     stopWalk();
   }
   if (e.code === "Space" && e.target === document.body) {

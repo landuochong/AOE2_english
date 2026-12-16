@@ -51,17 +51,25 @@ const { chromium } = require("playwright-core"),
       g.b = [g.b[0], [3, 1220, 440], [15, 348, 353]];
       g.resources[0].ready.fill(null);
       g.resources[0].ready[0] = 0;
-      tickMills(0.1);
-      const trip = g.millTrips[1];
-      tickMills(trip.travel + 4 + trip.haulTime - trip.t - 0.01);
-      const pending = g.resources[0].buffer;
+      g.r[3]++;
+      const before = g.r[0],
+        trip = dispatchWorker(g.b[1]);
+      tickWorkers(100);
+      tickWorkers(trip.work);
+      tickWorkers(trip.route.length / workerSpeed - 0.01);
+      const pending = g.r[0] - before;
       save();
       load(g.n);
-      tickMills(0.02);
-      tickMills(0.01);
+      tickWorkers(0.02);
+      tickWorkers(0.01);
       return {
         results,
-        auto: [trip.dest.kind, pending, g.resources[0].buffer, !!trip.back],
+        auto: [
+          trip.dest.kind,
+          pending,
+          g.r[0] - before,
+          g.workers[0].phase === "waiting",
+        ],
       };
     });
     console.log(rows);

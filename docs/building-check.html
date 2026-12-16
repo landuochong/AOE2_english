@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><base href="../" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>河谷纪事 · 建筑辨认</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 24px auto;
+      padding: 0 14px;
+      max-width: 950px;
+      background: #112623;
+      color: #f7ebcf;
+      font: 15px system-ui;
+    }
+    header,
+    nav {
+      display: flex;
+      gap: 9px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font: bold 24px serif;
+      margin: 0 auto 0 0;
+    }
+    p {
+      color: #bed2bb;
+      margin: 12px 0 20px;
+    }
+    button,
+    select {
+      color: #ffdda2;
+      background: #21403a;
+      border: 1px solid #987b49;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font: inherit;
+      cursor: pointer;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(170px, 45%), 1fr));
+      gap: 2px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    figure {
+      margin: 0;
+      height: 149px;
+      position: relative;
+      overflow: hidden;
+      background: #697832 url("art/15009_normal_grass.png") center/cover;
+    }
+    img {
+      position: absolute;
+      left: 50%;
+      top: 63%;
+      transform: translate(-50%, -73%);
+    }
+    figcaption {
+      position: absolute;
+      text-align: center;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #112623eb;
+      padding: 3px 13px;
+      border-radius: 5px;
+      white-space: nowrap;
+      color: #ffe1a4;
+    }
+    .blind figcaption {
+      visibility: hidden;
+    }
+    .blind figure:hover figcaption,
+    .blind figure:focus figcaption {
+      visibility: visible;
+    }
+  </style>
+  <header>
+    <h1>河谷纪事 · 建筑辨认</h1>
+    <nav>
+      <select aria-label="国家">
+        <option>大唐</option>
+        <option>法兰克</option>
+        <option>拜占庭</option></select
+      ><select aria-label="缩放">
+        <option value="1">100%</option>
+        <option value="0.7">70%</option>
+        <option value="0.4">40%</option></select
+      ><button>隐藏名称</button>
+    </nav>
+  </header>
+  <p>
+    对照一级建筑的静态外形，去掉巡逻兵、动物和工作特效。隐藏名称后，悬停或点按可单独查看。
+  </p>
+  <main></main>
+  <script src="valley.js"></script>
+  <script>
+    const [nation, scale] = document.querySelectorAll("select"),
+      grid = document.querySelector("main"),
+      toggle = document.querySelector("button");
+    function update() {
+      grid.replaceChildren();
+      for (const k of [
+        1, 12, 11, 3, 4, 7, 8, 9, 19, 10, 16, 17, 18, 13, 14, 2, 6, 5, 20, 15,
+      ]) {
+        const item = document.createElement("figure"),
+          img = new Image(),
+          caption = document.createElement("figcaption");
+        item.tabIndex = 0;
+        item.onclick = () => item.focus();
+        img.src = estatePath(nation.selectedIndex, k);
+        img.width = Math.round(buildingSize(k) * Number(scale.value));
+        caption.textContent = names[k];
+        item.append(img, caption);
+        grid.append(item);
+      }
+    }
+    nation.onchange = scale.onchange = update;
+    toggle.onclick = () => {
+      toggle.textContent = grid.classList.toggle("blind")
+        ? "显示名称"
+        : "隐藏名称";
+    };
+    update();
+  </script>
+</html>

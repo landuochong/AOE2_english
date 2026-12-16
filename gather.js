@@ -113,7 +113,60 @@ function tripSetup(j) {
   j.outTime = j.depart.length / 57 + 0.3;
   j.total = j.outTime + (j.workTime ?? 4) + route.length / 49 + 0.3;
 }
+function cancelGather(quiet = false) {
+  const j = g.job;
+  if (!j) return;
+  g.x = j.x ?? g.x;
+  g.y = j.y ?? g.y;
+  g.angle = j.face ?? g.angle;
+  g.returning = null;
+  g.roamed = true;
+  if (j.harvested || j.carry)
+    g.cargo = {
+      i: j.i,
+      amount: j.amount ?? sites[j.i].amount,
+      node: j.node,
+      wild: j.wild,
+      prey: j.prey,
+    };
+  g.job = null;
+  save();
+  ui();
+  if (!quiet)
+    toast(g.cargo ? "已停下，物资仍随身携带" : "已取消" + sites[j.i].name);
+}
+function deliverCargo(depot = null) {
+  if (!g.cargo || g.job || g.build || mode || move || siege) return;
+  if (paused) return toast("请先恢复时间");
+  const { i } = g.cargo;
+  if (depot && (!g.b.includes(depot) || !canStore(depot))) return;
+  const [x, y] = depot ? entrance(depot) : [];
+  const dest = depot
+    ? { kind: depot[0], x, y }
+    : delivery(g.x, g.y, sites[i].item, i === 3).dest;
+  const route = makeRoute([[g.x, g.y], ...heroPath(dest.x, dest.y)]);
+  g.job = {
+    ...g.cargo,
+    t: 0,
+    harvested: true,
+    forestTrip: true,
+    dest,
+    route,
+    outTime: 0,
+    workTime: 0,
+    total: route.length / 49 + 0.3,
+  };
+  g.walk = null;
+  g.scouting = false;
+  g.returning = null;
+  g.roamed = false;
+  delete g.cargo;
+  save();
+  ui();
+}
 function startGather(i, node, wild) {
+  if (combatParty()) return toast("战斗队无法采集，请先让士兵和车辆归营");
+  if (g.cargo) return toast("请先把随身物资送回入库");
   if (g.founding) return;
   scoutingOrder = false;
   if (paused) return toast("请先恢复时间");
@@ -125,6 +178,8 @@ function startGather(i, node, wild) {
       return toast("这棵树已有伐木工在作业");
     if (i === 0 && !free.length && available(0).length)
       return toast("伐木工正在采集剩余树木");
+    if (i === 1 && !free.length && available(1).length)
+      return toast("剩余矿石已有村民在开采");
     if (!free.length && i === 2)
       return toast("鹿群已离开，点「选猎物」查看其他动物");
     if (!free.length && i === 0) return toast("林木用尽，可在市场换取木材");
@@ -154,7 +209,12 @@ function tickGather(dt) {
   const total = j.total ?? s.total,
     outTime = j.outTime ?? s.out[0];
   const destination = destinationName(j);
-  j.t += dt;
+  // Helpers share one harvest. Only advance the work interval, never the trip.
+  const helpers = j.working
+    ? villageCompanions().filter((m) => assisting(m, j)).length
+    : 0;
+  const bonus = Math.min(1, helpers * 0.25);
+  j.t += dt + Math.min(Math.max(0, outTime + work - j.t - dt), dt * bonus);
   const justHarvested =
     j.i < deposits.length &&
     !j.harvested &&
@@ -247,11 +307,21 @@ function tickGather(dt) {
       : "遇袭后休整"
     : s.name + "中";
   $("phase").textContent =
-    (e < 0 ? "前往资源点" : working ? activity : "运往" + destination) +
+    (e < 0
+      ? "前往资源点"
+      : working
+        ? activity + (helpers ? " · " + helpers + " 人协作" : "")
+        : "运往" + destination) +
     " · " +
-    Math.ceil(total - j.t) +
+    Math.ceil(
+      total - j.t - (working ? ((work - e) * bonus) / (1 + bonus) : 0),
+    ) +
     " 秒";
   $("progress").value = j.t / total;
+  const cancel = $("cancelGather");
+  const label =
+    j.carry || j.harvested ? "停止并保留物资 · Esc" : "取消采集 · Esc";
+  if (cancel && cancel.textContent !== label) cancel.textContent = label;
 }
 function updateResourceButtons() {
   if (g.job || g.build || (!g.opening && !gatherMenu)) return;
@@ -269,11 +339,21 @@ function updateResourceButtons() {
   }
 }
 function gatheringPanel() {
+  if (combatParty() && !g.job) {
+    if (g.q === 16 && !mode) {
+      const button = $("quest").querySelector("button.gold");
+      if (button) {
+        button.textContent = "管理队伍 · 归营后可捕鱼";
+        button.onclick = partyMenu;
+      }
+    }
+    return;
+  }
   if (g.job) {
     const s = sites[g.job.i];
 
     $("quest").innerHTML =
-      `<em>◆ ${N()[0]} · ${s.role}　${huntInfo(g.job)}</em><h3 id="phase">出发</h3><progress id="progress" style="width:100%;accent-color:#eaca78" max="1"></progress><p>${destinationName(g.job)}入库　${goods[s.item]} +${g.job.amount ?? s.amount}</p>`;
+      `<em>◆ ${N()[0]} · ${s.role}　${huntInfo(g.job)}</em><h3 id="phase">出发</h3><progress id="progress" style="width:100%;accent-color:#eaca78" max="1"></progress><p>${destinationName(g.job)}入库　${goods[s.item]} +${g.job.amount ?? s.amount}</p><button class="gold" id="cancelGather" onclick="cancelGather()">取消采集 · Esc</button>`;
     tickGather(0);
   } else if (g.opening) {
     $("quest").innerHTML =
@@ -337,7 +417,15 @@ function drawGather(t) {
         }
         sprite("boat", 95, 38 + 2 * Math.sin(t * 2), 0.89);
       }
-      if (!demo && !mode && !g.job && !move && !siege && !g.build) {
+      if (
+        !demo &&
+        !combatParty() &&
+        !mode &&
+        !g.job &&
+        !move &&
+        !siege &&
+        !g.build
+      ) {
         c.fillStyle = "#18332ef5";
         c.strokeStyle = "#ffe399";
         c.lineWidth = 1.5;

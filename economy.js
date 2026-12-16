@@ -21,28 +21,9 @@ function output(b) {
     );
   return 3 * tier(b) * (k === [2, 3, 4][g.n] ? 2 : 1);
 }
-function income(consume = false) {
-  const a = [0, 0, 0],
-    mills = [];
-  let farms = 0,
-    bonus = 0;
-  for (const b of g.b) {
-    const k = b[0];
-    if (k === 0) bonus += tier(b) - 1;
-    if (k === 17) bonus += tier(b);
-    if (k === 3) a[0] += output(b);
-    if (k === 4) a[2] += output(b);
-    if (k === 2) farms++;
-    if ([2, 19, 20].includes(k)) a[1] += output(b);
-    if (k === 6) mills.push(output(b));
-  }
-  a[0] = supply(0, a[0], consume);
-  a[2] = supply(1, a[2], consume);
-  a[1] += mills
-    .sort((x, y) => y - x)
-    .slice(0, farms)
-    .reduce((s, v) => s + v, 0);
-  return a.map((v) => v + bonus);
+function income() {
+  const bonus = service(0) + service(17) + count(17);
+  return [bonus, bonus, bonus];
 }
 function changeStock(reason, i, amount) {
   if (!amount) return;
@@ -67,10 +48,10 @@ function ledger() {
     '</b><table id="ledger">' +
     row("项目", goods) +
     row("库存", g.r.slice(0, 3)) +
-    row("下轮预计", signed(income())) +
+    row("每轮补给", signed(income())) +
     items.map(([title, r]) => row(title, signed(r))).join("") +
     row("累计净变化", signed(total)) +
-    '</table><small>从本版开始累计，旧库存不计入净变化。生产每 5 秒结算，村民和建筑没有日常维护费。</small><button onclick="modal.close()">返回</button>';
+    '</table><small>从本版开始累计，旧库存不计入净变化。村民送达后入库。城镇升级和学院每 5 秒另发补给。</small><button onclick="modal.close()">返回</button>';
   $("modal").showModal();
 }
 function upgradeCost(b) {
@@ -96,19 +77,35 @@ function effect(b) {
       " · " +
       ["升级开放制造", "开放两种制造", "新订单耗时减少 25%"][l - 1]
     );
-  if (k === 7)
+  if (trainingSites.includes(k)) {
+    const list = troopKinds
+      .map((id) => products[id])
+      .filter((p) => p.building === k && p.level <= l);
     return (
-      "训练士兵 " +
-      workTime(b, products.guard) +
-      " 秒 · 人口容量 +" +
-      housing(b)
+      list.map((p) => p.name + " " + workTime(b, p) + " 秒").join(" · ") +
+      (housing(b) ? " · 人口容量 +" + housing(b) : "") +
+      (k === 8 ? " · 斥候额外提速 " + (l - 1) * 10 + "%" : "")
     );
+  }
   if (capacityGain[k]) return "人口容量 +" + housing(b);
-  if (k === 3) return "每轮最多加工 " + output(b) + " 木材";
-  if (k === 4) return "每轮最多生产 " + output(b) + " 石料";
-  if ([2, 6, 19, 20].includes(k))
-    return (k === 6 ? "配套一块农田后" : "") + "每轮粮食 +" + output(b);
-  if (k === 10) return "20 份物资可换 " + (14 + l) + " 份";
+  if (k === 3 || k === 4)
+    return (
+      "每趟 " +
+      (k === 3 ? "30 木材" : "15 石料") +
+      " · 作业 " +
+      Number(workerSeconds(b).toFixed(1)) +
+      " 秒"
+    );
+  if ([2, 19, 20].includes(k)) return "每人每趟粮食 +" + output(b);
+  if (k === 6) return "配套农田每趟粮食 +" + output(b);
+  if (k === 10)
+    return (
+      "50 份可换 " +
+      tradeYield(50, marketRate(l)) +
+      " 份，100 份可换 " +
+      marketRate(l) +
+      " 份"
+    );
   if (k === 17) return "每轮三种资源各 +" + l;
   const benefit = {
     8: "斥候速度",
@@ -141,14 +138,16 @@ function improvement(b) {
       : '<img src="' + estatePath(g.n, k) + '">') +
     "<p>" +
     (isTurret(b)
-      ? "夺回商路时自动支援 12 格内的据点，命中推进任务。每门冷却 6 秒，依次开火。试射不消耗物资。"
+      ? `射程 12 格，落点半径 0.7 格。距离越远，飞行越久。骑兵能躲开。每发命中最多缩短 ${towerHitSeconds} 秒，所有炮塔合计最多缩短 ${towerSupportLimit * 100}%。试射不消耗物资。`
       : plans[k][5]) +
     "</p><em>当前效果　" +
     effect(b) +
     "</em>" +
     (isTurret(b)
-      ? '<button class="gold" id="demoShot">试射一轮</button>'
+      ? '<button class="gold" id="demoShot">试射一轮</button><button id="movingDemo">骑兵演练</button><button id="showReach">查看射程</button>'
       : "") +
+    (k === 15 ? castlePanel(b) : "") +
+    workerPanel(b) +
     workshopPanel(b) +
     (canRaise
       ? "<h3>升至 " +
@@ -168,15 +167,34 @@ function improvement(b) {
         "</button>"
       : "<p>已达到最高等级</p>") +
     "<small>仅升级选中的建筑，其他同类建筑保持原等级。</small>" +
-    (k === 20
+    (k === 20 && !combatParty()
       ? '<button onclick="modal.close();startGather(3)">出发捕鱼</button>'
       : "") +
     '<button id="leaveBuilding">返回</button></article>';
   if (isTurret(b)) towerPreview(b);
+  if ($("stationParty"))
+    $("stationParty").onclick = () => {
+      modal.close();
+      stationParty(b);
+    };
+  if ($("recallParty"))
+    $("recallParty").onclick = () => {
+      modal.close();
+      recallParty(b);
+    };
+  if ($("storeHere"))
+    $("storeHere").onclick = () => {
+      modal.close();
+      deliverCargo(b);
+    };
+  if ($("previewRoad")) $("previewRoad").onclick = () => previewRoad(b);
+  if ($("movingDemo")) $("movingDemo").onclick = () => demoShot(b, true);
+  if ($("showReach")) $("showReach").onclick = () => showReach(b);
   if ($("demoShot")) $("demoShot").onclick = () => demoShot(b);
   for (const button of modal.querySelectorAll("[data-make]"))
     button.onclick = () => startOrder(b, button.dataset.make);
   if ($("cancelOrder")) $("cancelOrder").onclick = () => cancelOrder(b);
+  bindWorkers(b, () => improvement(b));
   $("leaveBuilding").onclick = () =>
     k === 10 ? market(b) : k === 19 ? openPasture(b[1], b[2]) : modal.close();
   if (canRaise)

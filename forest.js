@@ -152,6 +152,7 @@ function landRoute(tx, ty, x, y, exactStart = false) {
   );
 }
 function focusTree() {
+  if (combatParty()) return;
   if (g.job?.i === 0 && !g.job.harvested) return g.job.node;
   if (!pointer || mode || drag || g.job || move || siege || g.build) return;
   return treeAt(

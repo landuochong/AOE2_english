@@ -40,7 +40,7 @@ const { chromium } = require("playwright-core"),
     await p.click("#upgrade");
     assert.deepEqual(await p.evaluate(() => [g.b.map(tier), income(), g.r]), [
       [2, 1, 1],
-      [1, 13, 1],
+      [1, 1, 1],
       [77600, 78000, 79000, 4],
     ]);
     const pos = await p.evaluate(() => [
@@ -58,7 +58,7 @@ const { chromium } = require("playwright-core"),
       await p.evaluate(() => [g.b.map(tier), income(), g.ledger["建筑升级"]]),
       [
         [2, 3, 1],
-        [1, 25, 1],
+        [1, 1, 1],
         [-400, 0, 0],
       ],
     );
@@ -77,10 +77,10 @@ const { chromium } = require("playwright-core"),
         if ([10, 19].includes(k))
           $("modal").querySelector(":scope > button:nth-last-child(2)").click();
         if (!$("raise")) throw Error("no control " + k);
-        $("raise").click();
-        $("raise").click();
+        const maxLevel = k === 5 ? 5 : 3;
+        for (let level = 1; level < maxLevel; level++) $("raise").click();
         if (
-          tier(target) !== 3 ||
+          tier(target) !== maxLevel ||
           tier(other) !== 1 ||
           $("raise") ||
           effect(target) === effect(other)
@@ -89,7 +89,22 @@ const { chromium } = require("playwright-core"),
         $("modal").close();
         if (k === 10) {
           trade(0, 1, 1);
-          if (g.r[1] !== 20000 - 20 * price[k][1] + 17) throw Error("trade");
+          if (g.r[1] !== 20000 - 20 * price[k][1] + 42) throw Error("trade");
+          $("modal").close();
+          g.r = [149, 0, 0, 5];
+          trade(0, 1, 1, 20);
+          if (g.r[0] !== 149) throw Error("old lot accepted");
+          market(target);
+          $("modal").querySelector('[data-lot="100"]').click();
+          const exchange = () =>
+            $("modal").querySelector('[data-exchange="0-1"]');
+          exchange().click();
+          if (g.r[0] !== 49 || g.r[1] !== 85 || !exchange().disabled)
+            throw Error("100 lot");
+          $("modal").querySelector('[data-lot="50"]').click();
+          if (!exchange().disabled) throw Error("below minimum");
+          trade(0, 1, 1, 50);
+          if (g.r[0] !== 49) throw Error("overdraft");
           $("modal").close();
         }
       }

@@ -38,7 +38,7 @@ function towerTop(b) {
   return towerStyle().foot[1] * towerScale(b);
 }
 const towerCycle = 6;
-const flightTime = 0.94;
+
 const shotInterval = (count) => towerCycle / count;
 const gunCount = (b) => (isTurret(b) ? 2 ** (tier(b) - 3) : 0);
 function volleyLayout(b, shot) {
@@ -129,89 +129,248 @@ function towerPreview(b) {
 function isTurret(b) {
   return b[0] === 5 && tier(b) >= 3;
 }
-function demoShot(b) {
+// Distances use world coordinates, like the survey grid. A shot stores its
+// landing point at launch; the occupants of the circle are sampled at impact.
+const towerRange = 12 * 60;
+const splashRadius = 42;
+const flightSeconds = (distance) => 0.32 + distance / 660;
+const towerSupportLimit = 0.15;
+const towerHitSeconds = 0.18;
+const inReach = (b, p) => Math.hypot(p.x - b[1], p.y - b[2]) <= towerRange;
+let rangeView = null;
+function showReach(b) {
+  $("modal").close();
+  rangeView = { b, until: performance.now() + 9000 };
+  cx = b[1];
+  cy = b[2];
+  z =
+    Math.min(innerWidth * 0.9, innerHeight * 0.77) /
+    (towerRange * 2 * Math.max(innerWidth / 1300, innerHeight / 820));
+  zoom(1);
+  toast("外圈为射程 12 格 · 小圈为落点范围 0.7 格");
+}
+function markArea(x, y, r, color, fill) {
+  c.save();
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = fill;
+  c.fill();
+  c.lineWidth = 2 / S;
+  c.strokeStyle = color;
+  c.stroke();
+  c.restore();
+}
+function drawReach() {
+  if (!rangeView) return;
+  const { b, until } = rangeView;
+  if (!g.b.includes(b) || performance.now() > until) {
+    rangeView = null;
+    return;
+  }
+  markArea(b[1], b[2], towerRange, "#ffd779", "#ffcf4518");
+  markArea(
+    b[1] + towerRange * 0.45,
+    b[2],
+    splashRadius,
+    "#ffaf74",
+    "#e2553044",
+  );
+}
+// A patrol follows a short strip of dry ground. The two riders move separately.
+function makePatrol(x, y, start, demo = false) {
+  const centers = demo
+    ? [
+        [0, 0],
+        [0, 40],
+        [0, -40],
+      ]
+    : [
+        [0, 94],
+        [0, -99],
+        [112, 32],
+        [-118, 36],
+        [0, 62],
+      ];
+  for (const [u, v] of centers)
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+    ])
+      for (const span of [100, 68, 48]) {
+        const clear = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].every(
+          (f) => onLand(x + u + dx * f * span, y + v + dy * f * span),
+        );
+        if (clear)
+          return { x: x + u, y: y + v, dx, dy, span, start, hp: [3, 3] };
+      }
+  return null;
+}
+function ridersAt(route, time) {
+  if (!route) return [];
+  const { x, y, dx, dy, span, start, hp } = route;
+  return hp.flatMap((life, i) => {
+    if (!life) return [];
+    const phase = (time - start) * (i ? 0.64 : 1.97) + (i ? 0.28 : 0);
+    const along = Math.sin(phase) * span * (i ? 0.53 : 1),
+      side = i ? 17 : -10;
+    const dir = Math.sign(Math.cos(phase));
+    return [
+      {
+        x: x + along * dx - side * dy,
+        y: y + along * dy + side * dx,
+        id: i,
+        distance: patrolDistance(phase, span * (i ? 0.53 : 1)),
+        dir: facing(dx * dir, dy * dir),
+      },
+    ];
+  });
+}
+function drawPatrol(route) {
+  if (route?.flash)
+    burst(route.flash.x, route.flash.y, g.time - route.flash.t, 12);
+  for (const p of ridersAt(route, g.time)) {
+    if (p.id === route.focus) oval(p.x, p.y, 26, 9, "#ff9c48af");
+    drawRider("cavalry", p.x, p.y, p.dir, g.time, p.distance);
+    rect(p.x - 16, p.y - 65, 32, 5, "#2e1b17");
+    rect(p.x - 15, p.y - 64, 10 * route.hp[p.id], 3, "#ff7251");
+  }
+}
+function demoShot(b, moving = false) {
   if (!g.b.includes(b) || !isTurret(b)) return;
   const active = b[4]?.shot;
-  if (active && g.time - active.start < towerCycle) {
-    $("modal").close();
-    if (paused) pause();
+  $("modal").close();
+  if (paused) pause();
+  if (active && g.time - active.start < towerCycle)
     return toast(
       "本轮尚未结束，" +
         Math.ceil(towerCycle - (g.time - active.start)) +
         " 秒后可再次试射",
     );
-  }
-  $("modal").close();
-  if (paused) pause();
-  const direction = b[1] + 275 < world.right ? 1 : -1;
-  const target = [232, -232, 175, -175]
-    .flatMap((dx) => [54, 0, -74].map((dy) => [b[1] + dx, b[2] + dy]))
-    .find(
-      ([x, y]) =>
-        onLand(x, y) &&
-        !nearby(x, y) &&
-        Math.hypot(x - g.x, y - g.y) > 78 &&
-        g.b.every(([, a, h]) => Math.hypot(a - x, h - y) > 100),
-    ) ?? [b[1] + direction * 200, b[2]];
-
-  cx = (b[1] + target[0]) / 2;
-  cy = b[2] - 40;
+  let target, patrol;
+  for (const dx of [232, -232, 175, -175, 0])
+    for (const dy of [54, 0, -74, 145, -145]) {
+      if (target) continue;
+      const x = b[1] + dx,
+        y = b[2] + dy;
+      if (
+        !onLand(x, y) ||
+        nearby(x, y) ||
+        Math.hypot(x - g.x, y - g.y) < 78 ||
+        g.b.some(([, a, h]) => Math.hypot(a - x, h - y) < 100)
+      )
+        continue;
+      if (moving && !(patrol = makePatrol(x, y, g.time, true))) continue;
+      target = { x, y };
+    }
+  if (!target && moving) return toast("附近没有可供骑兵演练的空地");
+  target ??= { x: b[1] + (b[1] + 275 < world.right ? 200 : -200), y: b[2] };
+  rangeView = null;
+  cx = (b[1] + target.x) / 2;
+  cy = (b[2] + target.y) / 2 - 40;
   z = Math.min(
     1.45,
-    innerWidth / 390 / Math.max(innerWidth / 1300, innerHeight / 820),
+    innerWidth /
+      (moving ? 560 : 390) /
+      Math.max(innerWidth / 1300, innerHeight / 820),
   );
   zoom(1);
   b[4] ??= {};
   b[4].shot = {
     start: g.time,
     count: gunCount(b),
-    x: target[0],
-    y: target[1],
+    ...target,
     demo: true,
+    patrol,
   };
+  advanceVolley(b, b[4].shot);
+}
+function volleyTargets(shot, time) {
+  if (shot.demo)
+    return shot.patrol
+      ? ridersAt(shot.patrol, time)
+      : [{ x: shot.x, y: shot.y, id: "mark" }];
+  const targets = ridersAt(g.roadPatrol, time);
+  targets.push({ x: missions[8][4], y: missions[8][5], id: "post" });
+  return targets;
+}
+function impact(shot, ball, time) {
+  const victims = volleyTargets(shot, time).filter(
+    (p) => Math.hypot(p.x - ball.x, p.y - ball.y) <= splashRadius,
+  );
+  ball.victims = victims.map((p) => p.id);
+  const patrol = shot.demo ? shot.patrol : g.roadPatrol;
+  for (const p of victims) if (typeof p.id === "number") patrol.hp[p.id]--;
+  if (!victims.length) return;
+  shot.hits++;
+  if (shot.demo || !siege || g.q !== 8) return;
+  const spent = g.towerCredit ?? 0;
+  const credit = Math.max(
+    0,
+    Math.min(
+      towerHitSeconds,
+      siegeLength * towerSupportLimit - spent,
+      siege - 0.001,
+    ),
+  );
+  g.towerCredit = spent + credit;
+  siege -= credit;
+}
+function advanceVolley(b, shot) {
+  shot.count ??= 1;
+  shot.hits ??= shot.hit ? shot.count : 0;
+  // Older saves only stored the number of resolved impacts.
+  shot.balls ??= Array(shot.hits).fill(null);
+  for (let i = 0; i < shot.count; i++) {
+    const launch = shot.start + i * shotInterval(shot.count);
+    if (g.time < launch) break;
+    if (i >= shot.balls.length) {
+      const available = volleyTargets(shot, launch).filter((p) =>
+        inReach(b, p),
+      );
+      const target =
+        available.find((p) => p.id === (i % 2 ? "post" : 0)) ?? available[0];
+      shot.balls.push(
+        target
+          ? {
+              x: target.x,
+              y: target.y,
+              duration: flightSeconds(
+                Math.hypot(target.x - b[1], target.y - b[2]),
+              ),
+            }
+          : null,
+      );
+    }
+    const ball = shot.balls[i];
+    if (ball && !ball.victims && g.time >= launch + ball.duration)
+      impact(shot, ball, launch + ball.duration);
+  }
+  shot.hit =
+    shot.balls.length === shot.count &&
+    shot.balls.every((ball) => !ball || ball.victims);
 }
 function tickTurrets() {
   for (const b of g.b) {
     if (!isTurret(b)) continue;
-    const supporting =
-      siege &&
-      g.q === 8 &&
-      Math.hypot(b[1] - missions[8][4], b[2] - missions[8][5]) <= 720;
-    let shot = b[4]?.shot;
-    if (shot && !shot.demo && !supporting) {
+    const battle = siege && g.q === 8;
+    let shot = b[4]?.shot,
+      start = g.time;
+    if (shot && !shot.demo && !battle) {
       delete b[4].shot;
       continue;
     }
-    let start = g.time;
     if (shot) {
-      const count = shot.count ?? 1;
-      const age = g.time - shot.start;
-      shot.hits ??= shot.hit ? count : 0;
-      while (
-        shot.hits < count &&
-        age >= flightTime + shot.hits * shotInterval(count)
-      ) {
-        shot.hits++;
-        if (!shot.demo && siege && g.q === 8)
-          siege = Math.max(0.001, siege - 0.65);
-      }
-      shot.hit = shot.hits === count;
-      if (age >= towerCycle) {
-        // Preserve the cycle boundary even when a frame runs slightly late.
-        start = shot.start + towerCycle;
-        delete b[4].shot;
-        shot = null;
-      }
+      advanceVolley(b, shot);
+      if (g.time - shot.start < towerCycle) continue;
+      start = shot.start + towerCycle;
+      delete b[4].shot;
     }
-    if (!shot && supporting) {
-      b[4] ??= {};
-      b[4].shot = {
-        start,
-        count: gunCount(b),
-        x: missions[8][4],
-        y: missions[8][5] - 58,
-      };
-    }
+    if (!battle) continue;
+    const next = { start, count: gunCount(b) };
+    if (!volleyTargets(next, g.time).some((p) => inReach(b, p))) continue;
+    b[4] ??= {};
+    b[4].shot = next;
+    advanceVolley(b, next);
   }
 }
 function burst(x, y, t, size) {
@@ -252,16 +411,28 @@ function burst(x, y, t, size) {
   c.restore();
 }
 function drawVolley() {
+  if (siege) drawPatrol(g.roadPatrol);
   for (const b of g.b) {
     const shot = b[4]?.shot;
     if (!isTurret(b) || !shot) continue;
     const { x, y } = shot;
-    if (shot.demo && !shot.hit) {
+    if (shot.patrol) drawPatrol(shot.patrol);
+    if (shot.demo && !shot.patrol && !shot.hit) {
       for (let r of [22, 14, 6])
         oval(x, y, r, r * 0.46, r === 14 ? "#fff1bb" : "#b44326");
     }
-    for (const { dx, dy, age } of volleyLayout(b, shot)) {
-      if (age < 0 || age >= flightTime + 0.68) continue;
+    for (const [i, { dx, dy, age }] of volleyLayout(b, shot).entries()) {
+      const ball = shot.balls?.[i];
+      if (!ball || age < 0 || age >= ball.duration + 1.02) continue;
+      const { x, y, duration: flightTime, victims } = ball;
+      if (age < flightTime + 0.42)
+        markArea(
+          x,
+          y,
+          splashRadius,
+          "#ffc576",
+          victims?.length ? "#ff873f77" : "#da6c3924",
+        );
       const u = b[1] + dx,
         v = b[2] + dy;
       burst(u, v, age, 24);
@@ -286,7 +457,15 @@ function drawVolley() {
         oval(a, h, 7, 7, "#ffcf5e");
         oval(a, h, 5.8, 5.8, "#252028");
         oval(a - 2, h - 2, 2, 2, "#ada296");
-      } else burst(x, y, age - flightTime, 39);
+      } else {
+        burst(x, y, age - flightTime, splashRadius);
+        if (shot.patrol || (g.roadPatrol && !shot.demo))
+          tag(
+            x,
+            y + 62,
+            victims?.length ? "命中 " + victims.length + " 个目标" : "落空",
+          );
+      }
     }
   }
 }

@@ -240,6 +240,9 @@
     dialog::backdrop {
       background: #091f2177;
     }
+    .tradeLots { display: flex; gap: 8px; }
+    .tradeLots button[aria-pressed="true"] { background: #f1ca81; color: #25332e; font-weight: bold; }
+    #modal [data-exchange]:disabled, #barter:disabled { opacity: .48; cursor: default; }
     dialog button {
       display: block;
       width: 100%;
@@ -483,6 +486,29 @@
       margin-top: 12px;
       line-height: 1.5;
     }
+    #laborSettings {
+      margin: 10px 0;
+      padding: 10px;
+      background: #102b27;
+      border-radius: 7px;
+      text-align: left;
+      font-size: 14px;
+    }
+    #laborSettings summary { cursor: pointer; color: #ffdf90; }
+    #laborSettings input { accent-color: #efbd6e; }
+    #reserves { display: flex; gap: 8px; margin-top: 10px; }
+    #reserves label { flex: 1; min-width: 0; }
+    #reserves input {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 4px;
+      padding: 6px;
+      background: #243d3b;
+      border: 1px solid #b99155;
+      border-radius: 4px;
+      color: #ffdf90;
+      font-size: 16px;
+    }
     #council button:disabled {
       opacity: 0.8;
       background: #263732;
@@ -502,7 +528,20 @@
     #improve:has(.workshop) > img {
       height: 78px;
     }
-    .workshop {
+    #labor > div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #labor button {
+      margin: 4px 0;
+      padding: 8px;
+      width: auto;
+      font-size: 14px;
+    }
+    #labor button[data-locate] { flex: 1; }
+    #labor, .workshop {
       margin: 14px 0;
       padding: 10px 12px;
       background: #102b27;
@@ -829,6 +868,25 @@
         bottom: calc(34px + var(--tools-height, 110px));
       }
     }
+    #zoom #party {
+      position:absolute; right:0; bottom:calc(100% + 10px);
+      width:auto; min-width:62px; padding:0 10px; white-space:nowrap;
+      background:#193530f5; border:1px solid #e2bc75; border-radius:6px;
+      color:#ffde90; font-size:14px; font-weight:bold;
+    }
+    #partyList .member {display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff20;padding:7px 0}
+    #partyList .member span {flex:1}
+    #partyList .member button {background:#ffffff12;border-radius:5px;padding:7px 12px}
+    #partyList button:disabled {opacity:.35}
+    #partyList footer {display:flex;gap:10px;align-items:center}
+    #partyList footer button {flex:1}
+    #orderHint {
+      position:fixed;pointer-events:none;padding:7px 11px;
+      border:1px solid #e3bc75;background:#152e29f5;color:#ffe8af;
+      font-size:14px;white-space:nowrap;border-radius:6px;
+    }
+    .castleOrders {border-top:1px solid #e4bb7055;padding:10px 0;margin-top:10px}
+    .castleOrders small {display:block;margin:5px 0}
   </style>
   <body class="lobby">
     <canvas id="map"></canvas>
@@ -859,6 +917,7 @@
     <section id="quest"></section>
     <section id="tools"></section>
     <section id="zoom">
+      <button id="party" hidden onclick="partyMenu()">组队</button>
       <button id="hero" title="定位主角（空格）" onclick="locateHero()">
         主角
       </button>
@@ -869,6 +928,7 @@
       <button onclick="home()" title="回到主城并恢复默认比例">⌂</button>
     </section>
     <div id="toast"></div>
+    <div id="orderHint" hidden></div>
     <dialog id="modal"></dialog>
     <dialog id="start"></dialog>
     <script src="art/manifest.js"></script>
@@ -880,16 +940,21 @@
     <script src="resources.js"></script>
     <script src="gather.js"></script>
     <script src="forest.js"></script>
+    <script src="art/patrol.js"></script>
     <script src="village.js"></script>
     <script src="wildlife.js"></script>
     <script src="turrets.js"></script>
+    <script src="siege.js"></script>
     <script src="workshops.js"></script>
+    <script src="party.js"></script>
+    <script src="orders.js"></script>
     <script src="economy.js"></script>
     <script src="travel.js"></script>
     <script src="art/coastlines.js"></script>
     <script src="seaways.js"></script>
     <script src="expedition.js"></script>
     <script src="sessions.js"></script>
+    <script src="labor.js"></script>
     <script src="game.js"></script>
   </body>
 </html>

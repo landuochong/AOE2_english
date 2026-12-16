@@ -52,13 +52,15 @@ const { chromium } = require("playwright-core"),
     await run(() => {
       rate = 0;
       const p = neighbors[0];
-      g.r[0] = 30;
+      g.r[0] = 110;
       exploreTo(p.x, p.y);
       tickWalk(999);
       click(p.x, p.y);
     });
+    assert.match(await p.innerText("#barter"), /50 木材 换 62 粮食/);
+    await p.click('[data-lot="100"]');
     await p.click("#barter");
-    assert.deepEqual(await run(() => g.r.slice(0, 2)), [10, 25]);
+    assert.deepEqual(await run(() => g.r.slice(0, 2)), [10, 125]);
     assert.ok(
       await run(() => {
         const [x, y] = ruins[0];

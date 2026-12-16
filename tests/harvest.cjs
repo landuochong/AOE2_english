@@ -82,43 +82,41 @@ const { chromium } = require("playwright-core"),
       g.q = 2;
       g.b.push([3, 345, 343], [3, 220, 355]);
       ui();
-      tickMills(0.01);
-      const a = g.millTrips[1],
-        b = g.millTrips[2];
+      g.r[3] += 2;
+      const a = dispatchWorker(g.b[1]),
+        b = dispatchWorker(g.b[2]);
       if (a.node === b.node) throw Error("same tree");
       startGather(0, a.node);
       if (g.job) throw Error("already reserved");
-      const dt = Math.min(a.travel, b.travel) + 3.6;
-      tickMills(dt);
-      if (g.resources[0].buffer !== 0) throw Error("Produced before delivery");
-      return [available(0).length, a.node, b.node];
+      tickWorkers(100);
+      tickWorkers(a.work - 0.4);
+      return [available(0).length, a.node, b.node, g.r[0]];
     });
     await snap("workers", 0);
     assert.deepEqual(
       await p.evaluate(() => {
-        const trips = Object.values(g.millTrips);
-        const latest = Math.max(...trips.map((j) => j.travel + 4 - j.t));
-        tickMills(latest + 0.02);
+        tickWorkers(0.5);
+        for (const w of g.workers) recallWorker(w);
+        save();
         return [
           available(0).length,
-          ...trips.map((j) => available(0).includes(j.node)),
-          g.resources[0].buffer -
-            30 * trips.filter((j) => j.t >= 2 * j.travel + 4).length,
+          ...g.workers.map((w) => available(0).includes(w.node)),
+          g.r[0],
         ];
       }),
-      [before[0] - 2, false, false, 0],
+      [before[0] - 2, false, false, before[3]],
     );
     await snap("stumps", 0);
     await p.reload();
     await ready();
     assert.deepEqual(
       await p.evaluate(() => {
-        const ids = Object.values(g.millTrips).map((j) => j.node);
-        tickMills(10);
-        tickMills(0.2);
-        return [available(0).length, ...ids, g.resources[0].buffer];
+        const ids = g.workers.map((w) => w.node);
+        tickWorkers(100);
+        tickWorkers(100);
+        return [available(0).length, ...ids, g.r[0], g.workers.length];
       }),
-      [before[0] - 2, before[1], before[2], 60],
+      [before[0] - 2, before[1], before[2], before[3] + 60, 0],
     );
     console.log(
       "PASS two workers, two different trees, exactly 60 raw timber after delivery, deer 3 → 2 → 1 → 0, no respawning and reload",

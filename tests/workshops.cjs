@@ -75,7 +75,12 @@ const { chromium } = require("playwright-core"),
       tickOrders();
       improvement(g.b[2]);
     });
-    assert.equal(await run(() => constructionSeconds(1)), 10.5);
+    assert.equal(await run(() => constructionSeconds(1)), 14);
+    assert.match(await p.innerText("#improve"), /攻城车/);
+    await p.click("#previewRoad");
+    await p.waitForTimeout(790);
+    await p.locator("#roadDemo").screenshot({ path: "ram-demo.png" });
+    await p.click("#backCastle");
     assert.ok(await p.isDisabled("[data-make=cart]"));
     const seconds = await run(() => roadSeconds());
     await p.click("[data-make=catapult]");
@@ -96,7 +101,71 @@ const { chromium } = require("playwright-core"),
       [1, 1, 1, 1],
     );
     await p.keyboard.press("Escape");
+    await run(() => improvement(g.b[2]));
+    const before = await run(() => [g.time, g.r, g.q]);
+    await p.click("#previewRoad");
+    await p.waitForTimeout(6660);
+    await p.locator("#roadDemo").screenshot({ path: "siege-demo.png" });
+    assert.deepEqual(await run(() => [g.time, g.r, g.q]), before);
+    await p.click("#backCastle");
+    await p.keyboard.press("Escape");
     await run(() => {
+      g.q = 8;
+      g.x = cx = missions[8][4];
+      g.y = cy = missions[8][5];
+      z = 1.6;
+      zoom(1);
+      g.roadStart = g.time - 2.4;
+      g.ramHits = ramHitsAt(2.4);
+      siegeLength = roadSeconds();
+      siege = siegeLength * 0.19;
+      survey();
+      ui();
+    });
+    await p.waitForTimeout(250);
+    await p.screenshot({
+      path: "siege-map.png",
+      clip: { x: 261, y: 122, width: 655, height: 455 },
+    });
+    assert.deepEqual(
+      await run(() => [0, 0.25, 0.5, 0.8].map(damageStage)),
+      [0, 1, 2, 3],
+    );
+    await run(() => {
+      siege = siegeLength = 6;
+      g.roadStart = g.time;
+      g.ramHits = 0;
+      g.time += 0.6;
+      tickRam();
+      if (siege !== 6) throw Error("early hit");
+      g.time += 0.2;
+      tickRam();
+      tickRam();
+      save();
+    });
+    assert.equal(await run(() => siege), 5.4);
+    await p.reload();
+    await p.waitForFunction(() => g?.ramHits === 1);
+    await run(() => {
+      rate = 0;
+      const remaining = siege;
+      tickRam();
+      if (siege !== remaining) throw Error("duplicate hit after reload");
+      g.time += 1.6;
+      tickRam();
+      if (Math.abs(siege - (remaining - 0.6)) > 0.001)
+        throw Error("missing second hit");
+    });
+    await run(() => {
+      // A pre-upgrade save has no ram hit counter.
+      delete g.ramHits;
+      save();
+      load(g.n, activeSlot, JSON.parse(localStorage.getItem(activeSlot)));
+      const saved = siege;
+      tickRam();
+      if (saved !== siege || g.ramHits !== 2)
+        throw Error("legacy progress replay");
+      siege = 0;
       g.b.push(...Array.from({ length: 50 }, (_, i) => [1, 100 + i, 240]));
       g.r[3] = 199;
       g.q = 4;

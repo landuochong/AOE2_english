@@ -72,6 +72,7 @@ const { chromium } = require("playwright-core"),
     assert.equal((await state()).q, 1);
     await p.evaluate(() => (rate = 38));
     for (let i = 1; i < 10; i++) {
+      // Let the default scheduler put rescued villagers to work.
       await p.waitForFunction(
         () => !M()[0] || price[M()[0]].every((cost, j) => cost <= g.r[j]),
         null,

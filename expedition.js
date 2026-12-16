@@ -2,7 +2,7 @@
 const biomes = [
   [
     "丰饶平原",
-    "平缓的河岸与大片农田用地，农田每轮多产 2 粮。",
+    "平缓的河岸与大片农田用地，农田每趟多产 2 粮。",
     "#d1bd5336",
     0.12,
   ],
@@ -11,8 +11,8 @@ const biomes = [
   ["辽阔草原", "树木稀少，野兔与野猪遍布草场。", "#dbc96851", 0.07],
   ["群山环谷", "岩岭围绕山谷，矿藏更丰富。", "#615c5640", 0.28],
   ["海上群岛", "沿岸建造渡船后，可乘船前往外岛定居。", "#46c7b138", 0.28],
-  ["沙漠绿洲", "沿绿洲寻找木材，农田每轮少产 1 粮。", "#eeb85899", 0.09],
-  ["极北雪原", "林间积雪，农田每轮少产 1 粮，猎物更多。", "#e7f7ffaf", 0.32],
+  ["沙漠绿洲", "沿绿洲寻找木材，农田每趟少产 1 粮。", "#eeb85899", 0.09],
+  ["极北雪原", "林间积雪，农田每趟少产 1 粮，猎物更多。", "#e7f7ffaf", 0.32],
   ["火山盆地", "火山口与玄武岩环绕盆地，石矿丰富。", "#502d2896", 0.17],
   ["远古大陆", "草甸、湖群、山脉与森林交错分布。", "#d6b25719", 0.32],
 ];
@@ -446,7 +446,7 @@ function survey() {
   for (const b of g.b)
     reveal(b[1], b[2], b[0] === 0 ? 6 : b[0] === 5 ? towerSight(b) : 2);
   const actor = g.job?.x != null ? g.job : g;
-  reveal(actor.x, actor.y, g.scouting ? 7 : 4);
+  reveal(actor.x, actor.y, g.scouting ? (hasTroop("rider") ? 9 : 7) : 4);
 }
 function fogLayer(a) {
   if (chart) a.drawImage(chart, world.left, world.top, land.width, land.height);
@@ -509,22 +509,30 @@ function tag(x, y, label) {
   c.fillText(label, x, y);
   c.restore();
 }
-function visit(p) {
+function visit(p, amount = tradeLots[0]) {
   const i = p.item,
     j = (i + 1) % 3;
   const wait = Math.ceil((g.trades?.[p.name] || 0) - g.time);
+  const received = tradeYield(amount, 125);
   $("modal").innerHTML =
-    `<h3>${p.name}国 · ${stages[Math.min(3, Math.floor(g.time / 180))]}</h3><p>和平邻邦，每 60 秒可交易一次。</p><button id="barter" class="gold" ${wait > 0 || g.r[i] < 20 ? "disabled" : ""}>20 ${goods[i]} 换 25 ${goods[j]}${wait > 0 ? " · " + wait + " 秒后开放" : ""}</button><button onclick="modal.close()">返回</button>`;
+    `<h3>${p.name}国 · ${stages[Math.min(3, Math.floor(g.time / 180))]}</h3><p>每 60 秒可交易一次。现有${goods[i]} ${g.r[i]} 份。</p><button id="barter" class="gold" ${wait > 0 || g.r[i] < amount ? "disabled" : ""}>${amount} ${goods[i]} 换 ${received} ${goods[j]}${wait > 0 ? " · " + wait + " 秒后开放" : ""}</button><button onclick="modal.close()">返回</button>`;
+  lotPicker(amount, (n) => visit(p, n));
   $("barter").onclick = () => {
-    changeStock("邻邦贸易", i, -20);
-    changeStock("邻邦贸易", j, 25);
+    if (
+      !tradeLots.includes(amount) ||
+      g.r[i] < amount ||
+      g.trades?.[p.name] > g.time
+    )
+      return;
+    changeStock("邻邦贸易", i, -amount);
+    changeStock("邻邦贸易", j, received);
     g.trades ??= {};
     g.trades[p.name] = g.time + 60;
     stock();
     save();
     $("modal").close();
   };
-  $("modal").showModal();
+  if (!$("modal").open) $("modal").showModal();
 }
 function buildFerry() {
   if (g.ferry || g.r[0] < 30) return toast("建造渡船需要 30 木材");

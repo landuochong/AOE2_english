@@ -83,8 +83,8 @@ const { chromium } = require("playwright-core"),
     });
     assert.equal(await p.evaluate(() => income()[0]), 1); // only the academy until first delivery
     await p.evaluate(() => {
-      tickMills(0.1);
-      tickMills(2 * Object.values(g.millTrips)[0].travel + 4);
+      tickWorkers(30);
+      if (g.workers.length) throw Error("building spawned a worker");
     });
     assert.deepEqual(
       await p.evaluate(() => [
@@ -93,7 +93,7 @@ const { chromium } = require("playwright-core"),
         sites.map((s) => s.amount),
         g.b.length,
       ]),
-      [[4, 17, 4], 20, [35, 20, 28, 20], 20],
+      [[1, 1, 1], 20, [35, 20, 28, 20], 20],
     );
     await p.evaluate(() => {
       const [, a, b] = g.b.find(([id]) => id === 10);
@@ -101,7 +101,7 @@ const { chromium } = require("playwright-core"),
       if (!$("modal").open) throw Error("market inaccessible");
       const [wood, food] = g.r;
       trade(0, 1);
-      if (g.r[0] !== wood - 20 || g.r[1] !== food + 15) throw Error("trade");
+      if (g.r[0] !== wood - 50 || g.r[1] !== food + 37) throw Error("trade");
       $("modal").close();
       home();
     });
@@ -135,7 +135,7 @@ const { chromium } = require("playwright-core"),
           buildingTitle(old),
           tier(old),
           housing(old),
-          estatePath(g.n, 16) === estatePath(g.n, 1),
+          estatePath(g.n, 16) !== estatePath(g.n, 1),
         ];
       }),
       ["安置所", 3, 6, true],

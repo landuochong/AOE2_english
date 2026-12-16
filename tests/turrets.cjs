@@ -68,7 +68,7 @@ const { chromium } = require("playwright-core"),
         g.time += 0.95;
         tickTurrets();
         tickTurrets();
-        return Math.abs(old - siege - 0.65) < 0.001;
+        return Math.abs(old - siege - 0.18) < 0.001;
       }),
     );
     await run(() => {
@@ -100,6 +100,7 @@ const { chromium } = require("playwright-core"),
       g.time += 5.5;
       tickTurrets();
       siege = siegeLength = 8;
+      g.towerCredit = 0;
       tickTurrets();
       g.time += 2.65;
       tickTurrets();
@@ -119,7 +120,7 @@ const { chromium } = require("playwright-core"),
         return (
           tier(g.b[2]) === 5 &&
           g.b[2][4].shot.hits === 4 &&
-          Math.abs(old - siege - (4 - prior) * 0.65) < 0.001
+          Math.abs(old - siege - (4 - prior) * 0.18) < 0.001
         );
       }),
     );
@@ -141,7 +142,10 @@ const { chromium } = require("playwright-core"),
             tickTurrets();
             const layout = volleyLayout(tower, tower[4].shot);
             if (
-              layout.filter((p) => p.age >= 0 && p.age < flightTime).length > 1
+              layout.filter(
+                (p, i) =>
+                  p.age >= 0 && p.age < tower[4].shot.balls[i]?.duration,
+              ).length > 1
             )
               throw Error("overlap");
             layout.forEach(({ age }, i) => {

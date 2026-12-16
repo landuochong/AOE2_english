@@ -66,7 +66,7 @@ const { chromium } = require("playwright-core"),
       zoom(1);
       ui();
       toast("");
-      tickMills(1);
+      tickWorkers(1);
     });
     await p.waitForTimeout(500);
     await p.screenshot({ path: "east-settlement.png" });

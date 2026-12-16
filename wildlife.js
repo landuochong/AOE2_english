@@ -160,7 +160,14 @@ function wildHit(x, y) {
 }
 function wildlife(t) {
   const hover =
-    pointer && !mode && !g.job && !g.build && !move && !drag && !siege
+    pointer &&
+    !combatParty() &&
+    !mode &&
+    !g.job &&
+    !g.build &&
+    !move &&
+    !drag &&
+    !siege
       ? wildHit(
           cx + (pointer[0] - innerWidth / 2) / S,
           cy + (pointer[1] - innerHeight / 2) / S,
@@ -290,6 +297,7 @@ function openPasture(x, y) {
     "<b>牧场 · 粮食 " +
     g.r[1] +
     "</b><p>每种保留一对种畜，最多 6 只。投喂后繁殖一只，关闭面板后继续计时。多余的可出栏换取粮食。</p>" +
+    workerPanel(ranch) +
     Object.entries(herd)
       .map(([kind, { number, due }]) => {
         const [feed, wait, food] = livestock[kind];
@@ -325,6 +333,7 @@ function openPasture(x, y) {
     '<button onclick="modal.close()">返回河谷</button>';
   for (const el of modal.querySelectorAll("[data-kind]"))
     el.append(faunaIcon(el.dataset.kind));
+  bindWorkers(ranch, () => openPasture(x, y));
   addImprove(ranch);
   for (const el of modal.querySelectorAll("[data-feed],[data-sell]"))
     el.onclick = () => {

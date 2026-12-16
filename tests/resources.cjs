@@ -83,7 +83,7 @@ const { chromium } = require("playwright-core"),
     assert.deepEqual(
       await p.evaluate(() => {
         g.b.push([3, 300, 350], [4, 500, 110]);
-        let result = [income(true)];
+        let result = [income()];
         g.time += 91;
         result.push(income());
         result.push(available(0).length); // no regrowth
@@ -92,11 +92,12 @@ const { chromium } = require("playwright-core"),
         result.push(available(1).length);
         startGather(0);
         let id = g.job.node;
-        tickMills(0.1);
-        const trip = Object.values(g.millTrips)[0];
+        g.r[3] += 2;
+        const trip = dispatchWorker(g.b.find((b) => b[0] === 3));
+        dispatchWorker(g.b.find((b) => b[0] === 4));
         if (trip.node === id) throw Error("claimed the same tree");
-        tickMills(trip.travel + 4);
-        income(true);
+        tickWorkers(100);
+        tickWorkers(12);
         result.push(
           available(0).includes(id),
           available(0).length,

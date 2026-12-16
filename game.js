@@ -1,7 +1,7 @@
 const nations = [
   ["大唐", "#c34227", "农田双倍收成"],
-  ["法兰克", "#356098", "伐木场双倍产出"],
-  ["拜占庭", "#874689", "采石场双倍产出"],
+  ["法兰克", "#356098", "伐木工双倍作业速度"],
+  ["拜占庭", "#874689", "矿工双倍作业速度"],
 ];
 const icons = [8, 5, 52, "farmeridle", "hut", "farm", 4, 51, "tower", 13, 28];
 function icon(i) {
@@ -12,7 +12,7 @@ function icon(i) {
 }
 const missions = [
   [1, "安家河畔", "营造师", "在村庄附近的空地建一座民居。"],
-  [3, "林间作坊", "营造师", "在树林旁建伐木场，伐木工就近交木。"],
+  [3, "林间作坊", "营造师", "在树林旁建伐木场，派村民伐木，就近交木。"],
   [0, "河东的足迹", "斥候", "越过木桥，调查河东的金色标记。", 1145, 300],
   [0, "带他们回家", "医师", "赶到河东营地，救助两名村民。", 1140, 505],
   [0, "平安归来", "医师", "点击城镇中心前的标记，护送村民回家。", 575, 398],
@@ -25,7 +25,7 @@ const missions = [
   [0, "同行入城", "医师", "护送两位移民到城镇中心门前。", 575, 398],
   [6, "磨坊开张", "营造师", "为农田配一座风车，把收成磨成面粉。"],
   [10, "河谷赶集", "营造师", "建一座市场，让商队带来短缺的物资。"],
-  [0, "第一笔买卖", "商人", "在市场用 20 份物资换取 15 份其他物资。"],
+  [0, "第一笔买卖", "商人", "在市场用 50 或 100 份物资完成一次交换。"],
   [20, "水上门户", "营造师", "在捕鱼点扩建渔港，建立水路补给。"],
   [0, "渔港试航", "渔夫", "完成一次捕鱼，并将渔获送回仓库。"],
   [0, "东岸测绘", "斥候", "过桥向南，调查河湾的金色标记。", 1170, 649],
@@ -140,6 +140,7 @@ function load(n, key, state, map = 0, options = null) {
   g.hunted ??= {};
   g.pastures ??= {};
   initResources();
+  if (state) scheduleLabor(true);
   suggestion = null;
   toast("");
   gatherMenu = false;
@@ -147,6 +148,11 @@ function load(n, key, state, map = 0, options = null) {
   move = g.journey ?? null;
   siege = g.siege || 0;
   siegeLength = g.siegeLength || 6;
+  if (siege) {
+    g.roadStart ??= g.time - (siegeLength - siege);
+    // A legacy save may already be halfway through a battle.
+    g.ramHits ??= ramHitsAt(g.time - g.roadStart);
+  }
   paused = false;
   $("play").textContent = "Ⅱ";
   $("speed").textContent = rate + "×";
@@ -159,8 +165,11 @@ function load(n, key, state, map = 0, options = null) {
     [cx, cy, z] = g.view;
     zoom(1);
   }
-  ui();
-  save();
+  if (combatParty() && g.job && g.job.workTime !== 0) cancelGather(true);
+  else {
+    ui();
+    save();
+  }
 }
 function toast(s) {
   $("toast").textContent = s;
@@ -270,7 +279,8 @@ function council(town = g.b[0]) {
   $("modal").innerHTML = `<article id="council">
  <b>${N()[0]} · ${title} · 城镇中心</b>
  <div class="stages">${preview(rank)}${next ? " → " + preview(rank + 1) : ""}</div>
- <p>全国人口 ${g.r[3]} / ${cap()}　·　城镇中心 ${count(0)} 座</p><small>${populationInfo()}<br>住房决定容量，全国最多 ${populationLimit} 人。</small>
+ <p>全国人口 ${g.r[3]} / ${cap()}　·　城镇中心 ${count(0)} 座</p><small>${populationInfo()}<br>${rosterText() ? rosterText() + "<br>" : ""}住房决定容量，全国最多 ${populationLimit} 人。</small>
+ ${laborSettings()}
  <em>本城每 5 秒额外产出木材、粮食、石料各 ${rank} 份</em>
  ${
    next
@@ -283,10 +293,12 @@ function council(town = g.b[0]) {
  <button id="recruit" ${g.opening || !roomLeft() || g.r[1] < 50 ? "disabled" : ""}>${g.opening ? "完成序章后可招募村民" : !roomLeft() ? (cap() >= populationLimit ? "已达全国人口上限" : "名额已满，建民居扩容") : g.r[1] < 50 ? "招募村民还缺 " + (50 - g.r[1]) + " 粮食" : "招募 1 名村民 · 50 粮食"}</button>
  <small>各城独立升级，共享人口和物资。城镇中心与城堡接收所有物资。</small>
  <button onclick="modal.close()">返回</button></article>`;
+  bindLaborSettings();
   $("recruit").onclick = () => {
     if (g.opening || !roomLeft() || g.r[1] < 50) return;
     changeStock("招募", 1, -50);
     g.r[3]++;
+    updatePartyButton();
     save();
     stock();
     council(town);
@@ -315,7 +327,7 @@ function stock() {
   $("stock").innerHTML = g.r
     .map(
       (v, i) =>
-        `<div title="${["木材", "粮食", "石料", "人口"][i]}">${icon(i)}${i === 3 ? v + reservedBeds() : v}${i === 3 ? "/" + cap() : "<small>+" + a[i] + "</small>"}</div>`,
+        `<div title="${["木材", "粮食", "石料", "人口"][i]}">${icon(i)}${i === 3 ? v + reservedBeds() : v}${i === 3 ? "/" + cap() : "<small title='城镇与学院每 5 秒补给'>+" + a[i] + "</small>"}</div>`,
     )
     .join("");
   $("stock").lastElementChild.title = populationInfo();
@@ -355,6 +367,20 @@ function ui() {
   if (g.build) buildPanel();
   else gatheringPanel();
   expeditionPanel();
+  if (siege && g.q === 8 && combatParty()) {
+    $("quest").innerHTML =
+      `<em>◆ 夺回商路 · 交战中</em><h3>${g.roadFollow ? "士兵跟随" : hasPartyTroops() ? "部队独立进攻" : "车辆攻城"}</h3><p>点空地移动主角。${hasPartyTroops() ? "点敌骑迎战，点据点集中攻城。" : ""}</p>${hasPartyTroops() ? '<button class="gold" onclick="toggleRoadOrder()">' + (g.roadFollow ? "继续攻城" : "召回士兵") + "</button>" : ""}`;
+  }
+  updatePartyButton();
+  if (g.cargo && !g.build && !mode && !move && !siege)
+    $("quest").insertAdjacentHTML(
+      "beforeend",
+      '<button class="gold" id="deliverCargo" onclick="deliverCargo()">送回入库 · ' +
+        goods[sites[g.cargo.i].item] +
+        " " +
+        g.cargo.amount +
+        "</button>",
+    );
 }
 
 let suggestion = null;
@@ -529,7 +555,8 @@ function finish() {
     title = M()[1];
   rewardMission();
   creditExisting();
-  if ([4, 8, 9, 11, 17].includes(done)) centerHome();
+  if ([4, 8, 9, 11, 17].includes(done) && !(done === 8 && g.roamed))
+    centerHome();
   if (done === 9 || done === 17) {
     g.x = g.b[0][1] - 2;
     g.y = g.b[0][2] + 60;
@@ -632,11 +659,13 @@ function valid(x, y, ignoreTrees = false) {
   );
 }
 function click(x, y) {
+  if (siege) return battleOrder(x, y);
   if (scoutingOrder) {
     scoutingOrder = false;
     return exploreTo(x, y);
   }
   if (g.founding) return settle(x, y);
+  if (!mode && !siege && pickPartyUnit(x, y)) return;
   if (seaLocked(x)) return toast("建造渡船后即可前往外岛");
   if (
     !mode &&
@@ -648,39 +677,18 @@ function click(x, y) {
   if (!mode && nearby(x, y)) return visit(nearby(x, y));
   const atGoal = M()[4] != null && Math.hypot(M()[4] - x, M()[5] - 22 - y) < 65;
   if (!mode && !move && !siege && !g.job && !g.build && !atGoal) {
-    const target = wildHit(x, y);
+    const target = !combatParty() && wildHit(x, y);
     if (target) return dispatchHunt(target);
-    const ranch = g.b.find(
-      ([k, u, v]) =>
-        k === 19 && Math.abs(x - u) < 60 && y >= v - 66 && y < v + 52,
-    );
-    if (ranch) return openPasture(ranch[1], ranch[2]);
   }
-  const town = !mode && !atGoal && townAt(x, y);
-  if (town) return council(town);
+  const building = !mode && !atGoal && buildingAt(x, y);
+  if (building && building[0] === 0) return council(building);
   if (move || siege || g.job || g.build) return;
   if (paused) return toast("请先恢复时间");
-  if (!mode && !atGoal) {
-    const target = g.b.find((building) => {
-      const [k, a, b] = building;
-      if (isTurret(building))
-        return (
-          Math.abs(x - a) < (g.n === 0 ? 58 : 44) &&
-          y > b - towerTop(building) &&
-          y < b + 18
-        );
-      return (
-        k !== 0 &&
-        (Math.hypot(x - a, y - b + 30) < 49 ||
-          ([5, 7, 15].includes(k) &&
-            Math.abs(x - a) < 40 &&
-            y > b - (k === 15 ? 150 : 125) &&
-            y < b))
-      );
-    });
-    if (target) return target[0] === 10 ? market(target) : improvement(target);
+  if (building) {
+    if (building[0] === 19) return openPasture(building[1], building[2]);
+    return building[0] === 10 ? market(building) : improvement(building);
   }
-  if (!mode && !atGoal) {
+  if (!mode && !atGoal && !combatParty()) {
     const i = sites.findIndex(
       (s, i) =>
         activeSite(i) &&
@@ -806,7 +814,7 @@ function releasePointer(e) {
   pinch = contacts.size >= 2 ? gesture() : null;
   drag = contacts.size ? [...contacts.values().next().value, cx, cy] : null;
   if (tap)
-    (e.button === 2 ? walkTo : click)(
+    (e.button === 2 ? contextOrder : click)(
       cx + (e.clientX - innerWidth / 2) / S,
       cy + (e.clientY - innerHeight / 2) / S,
     );
@@ -866,17 +874,24 @@ function frame(now) {
     }
     tickTurrets();
     tickOrders();
-    tickMills(dt);
+    if (dt > 0) tickGarrison(dt);
+    if (dt > 0) scheduleLabor();
+    tickWorkers(dt);
     tickPastures();
     if (Math.floor(old / 5) !== Math.floor(g.time / 5)) {
-      income(true).forEach((v, i) => changeStock("自动生产", i, v));
+      income().forEach((v, i) => changeStock("城镇与学院补给", i, v));
       stock();
       save();
     }
     updateResourceButtons();
     if (siege) {
+      if (dt > 0) tickRam();
       siege = Math.max(0, siege - dt);
-      if (!siege) finish();
+      if (!siege) {
+        setRoadOrder(false);
+        delete g.roadPatrol;
+        finish();
+      }
     }
     if (g.walk) tickWalk(dt);
     if (move) {
@@ -884,6 +899,7 @@ function frame(now) {
         d = Math.hypot(x - g.x, y - g.y),
         s =
           wolfPace() *
+          (g.q === 8 && hasTroop("cavalry") ? 1.25 : 1) *
           dt *
           ([4, 11].includes(g.q)
             ? count(18)
@@ -902,6 +918,12 @@ function frame(now) {
           move = null;
           if (g.q === 8) {
             siege = siegeLength = roadSeconds();
+            g.roadStart = g.time;
+            g.ramHits = 0;
+            g.roadPatrol = makePatrol(missions[8][4], missions[8][5], g.time);
+            g.towerCredit = 0;
+            setRoadOrder(false);
+            ui();
             toast("卫队正在夺回商路…");
           } else finish();
         }
@@ -914,7 +936,9 @@ function frame(now) {
       zoom(1);
     }
   }
+  if (!paused && !$("modal").open && dt > 0) tickParty(dt);
   survey();
+  partyTargets.length = 0;
   let t = g.time;
   c.save();
   c.translate(innerWidth / 2, innerHeight / 2);
@@ -946,9 +970,9 @@ function frame(now) {
     else {
       if (isTurret(building)) turret(x, y, building);
       else house(k, x, y, N()[1], t);
-      occupants(k, x, y, t);
+      if (k !== 8 || !building[4]?.troops) occupants(k, x, y, t);
       rankBadge(building);
-      if ([5, 7, 15].includes(k)) drawWorkshop(building, t);
+      if ([5, ...trainingSites, 15].includes(k)) drawWorkshop(building, t);
     }
   }
   if (g.q <= 8 && g.b.length > 1)
@@ -987,21 +1011,38 @@ function frame(now) {
   if (siege) {
     // The two escorts take up posts on either side of the outpost.
     const phase = 1 - siege / siegeLength;
+    const withRam = machines("cart") > 0;
+    roadScene(
+      missions[8][4],
+      missions[8][5],
+      phase,
+      t,
+      g.roadStart == null ? phase * siegeLength : t - g.roadStart,
+      machines("catapult") > 0,
+      false,
+      withRam,
+    );
     const step = stride(Math.min(1, phase * 1.6));
-    for (const side of [-1, 1]) {
-      const dx = 23 + side * 46,
-        dy = 18 - side * 12;
+    for (const side of hasPartyTroops() ? [] : [-1, 1]) {
+      const clearLane = withRam && side < 0;
+      const dx = clearLane ? 36 : 23 + side * 46,
+        dy = clearLane ? 55 : 18 - side * 12;
       villager(
-        g.x - 23 + dx * step,
-        g.y + side * 12 + dy * step,
+        missions[8][4] - 23 + dx * step,
+        missions[8][5] + side * 12 + dy * step,
         step < 1 ? facing(dx, dy) : side === 1 ? 135 : 45,
         step < 1 ? Math.hypot(dx, dy) * step : null,
         "guard",
         1.1,
       );
     }
-    flag(g.x + 4, g.y - 52 * phase, N()[1], t);
-  } else if ([4, 8, 11].includes(g.q) && !g.job && !g.build)
+    flag(missions[8][4] + 4, missions[8][5] - 52 * phase, N()[1], t);
+  } else if (
+    [4, 8, 11].includes(g.q) &&
+    !(g.q === 8 && hasPartyTroops()) &&
+    !g.job &&
+    !g.build
+  )
     for (let i of [-1, 1])
       villager(
         g.x - 23,
@@ -1039,6 +1080,9 @@ function frame(now) {
 
   drawVolley();
   fogLayer(c);
+  drawReach();
+  drawGarrison();
+  drawParty();
   if (g.walk && chart) walkMarker();
   if (g.founding && pointer) {
     const ax = cx + (pointer[0] - innerWidth / 2) / S,
@@ -1102,6 +1146,7 @@ function frame(now) {
     c.fillText("!", x, y + 7);
   }
   c.restore();
+  orderHint();
 }
 $("toast").textContent = "正在铺设河谷地图…";
 prepare()

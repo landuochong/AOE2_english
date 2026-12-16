@@ -3,25 +3,25 @@ const branch = 21;
 const plans = [
   ["城镇中心", 0, 0, 0, 0, "管理村落"],
   ["民居", 30, 10, 5, 14, "安置居民，增加人口容量"],
-  ["农田", 20, 0, 0, 10, "每轮生产粮食"],
-  ["伐木场", 20, 10, 0, 18, "每趟砍一棵，送回后分批加工木材"],
-  ["采石场", 25, 15, 0, 20, "接收石料，每轮生产石料"],
+  ["农田", 20, 0, 0, 10, "派村民耕种，送粮入库"],
+  ["伐木场", 20, 10, 0, 18, "接收木材，派村民每趟砍一棵树"],
+  ["采石场", 25, 15, 0, 20, "接收石料，派村民到矿床挖矿"],
   ["哨塔", 40, 20, 25, 24, "哨塔 → 箭塔 → 1 门炮塔 → 2 门炮塔 → 4 门炮塔"],
   ["风车", 45, 15, 10, 20, "每座加工一块农田的谷物，优先使用高级风车"],
-  ["兵营", 65, 35, 30, 26, "训练士兵，夺回商路用时减少 2 秒"],
-  ["马厩", 50, 35, 10, 21, "饲养马匹，斥候赶路提速 40%"],
-  ["靶场", 40, 25, 10, 18, "夺回商路用时减少 1 秒"],
+  ["兵营", 65, 35, 30, 26, "训练剑士和长枪兵，夺回商路用时减少 2 秒"],
+  ["马厩", 50, 35, 10, 21, "训练斥候骑兵，二级解锁骑兵。斥候任务赶路提速 40%"],
+  ["靶场", 40, 25, 10, 18, "训练弓箭手，二级解锁弩手。夺回商路用时减少 1 秒"],
   ["市场", 55, 25, 15, 22, "点击市场兑换物资，升级可改善兑换比例"],
   ["铁匠铺", 45, 25, 35, 25, "改良工具，手动伐木和采矿每趟 +5"],
   ["粮仓", 35, 10, 5, 17, "储存食物，打猎和捕鱼每趟 +4"],
   ["城墙", 10, 0, 20, 12, "石墙围护，缩短夺回商路所需时间"],
   ["城门", 35, 0, 30, 18, "守卫通道，升级增加人口容量"],
-  ["城堡", 125, 65, 100, 42, "接收全部物资，二级解锁投石器和工程车"],
+  ["城堡", 125, 65, 100, 42, "接收全部物资，二级解锁投石车和攻城车"],
   ["安置所", 40, 25, 40, 25, "安置居民，增加人口容量"],
   ["学院", 70, 55, 40, 28, "每轮提供木材、粮食和石料"],
   ["医院", 55, 40, 25, 26, "派驻医师，护送队赶路提速 30%"],
-  ["牧场", 40, 25, 5, 18, "点击投喂、繁殖和出栏，每轮提供粮食"],
-  ["渔港", 45, 15, 10, 21, "在捕鱼点扩建，渔船每轮送回 4 份粮食"],
+  ["牧场", 40, 25, 5, 18, "点击投喂、繁殖和出栏，派村民放牧送粮"],
+  ["渔港", 45, 15, 10, 21, "在捕鱼点扩建，派村民在岸边捕鱼送粮"],
   [
     "城镇中心",
     120,
@@ -64,7 +64,9 @@ function centerShape(n, rank) {
   return { im, width, height, bottom: width * 0.19 };
 }
 const estatePath = (n, k) =>
-  k === branch ? centerPath(n, 0) : "art/estates/" + n + "-" + (k === 16 ? 1 : k) + ".png";
+  k === branch
+    ? centerPath(n, 0)
+    : "art/estates/" + n + "-" + k + ".png";
 const pictures = new Map();
 function picture(path) {
   if (!pictures.has(path)) {
@@ -219,10 +221,30 @@ function addImprove(b) {
   el.onclick = () => improvement(b);
   $("modal").lastElementChild.before(el);
 }
-function market(b = g.b.find((b) => b[0] === 10)) {
+const tradeLots = [50, 100];
+function tradeYield(amount, percent) {
+  return Math.floor((amount * percent) / 100);
+}
+function marketRate(level) {
+  return 70 + 5 * level;
+}
+function lotPicker(amount, onSelect) {
+  const row = document.createElement("div");
+  row.className = "tradeLots";
+  for (const n of tradeLots) {
+    const button = document.createElement("button");
+    button.textContent = n + " 份";
+    button.dataset.lot = n;
+    button.setAttribute("aria-pressed", String(n === amount));
+    button.onclick = () => onSelect(n);
+    row.append(button);
+  }
+  $("modal").querySelector("p").after(row);
+}
+function market(b = g.b.find((b) => b[0] === 10), amount = tradeLots[0]) {
   if (!b) return;
   const id = g.b.indexOf(b);
-  const goods = ["木材", "粮食", "石料"];
+  const received = tradeYield(amount, marketRate(tier(b)));
   $("modal").innerHTML =
     "<b>市场 · 物资交换</b><p>" +
     goods.map((s, i) => s + " " + g.r[i]).join("　") +
@@ -233,34 +255,34 @@ function market(b = g.b.find((b) => b[0] === 10)) {
           .map((v, j) =>
             i === j
               ? ""
-              : "<button " +
-                (g.r[i] < 20 ? "disabled" : "") +
-                ' onclick="trade(' +
-                i +
-                "," +
-                j +
-                "," +
-                id +
-                ')">20 ' +
-                s +
-                " → " +
-                (14 + tier(b)) +
-                " " +
-                v +
-                "</button>",
+              : `<button data-exchange="${i}-${j}" ${g.r[i] < amount ? "disabled" : ""} onclick="trade(${i},${j},${id},${amount})">${amount} ${s} → ${received} ${v}</button>`,
           )
           .join(""),
       )
       .join("") +
     '<button onclick="modal.close()">返回</button>';
+  lotPicker(amount, (n) => market(b, n));
   addImprove(b);
   if (!$("modal").open) $("modal").showModal();
 }
-function trade(i, j, id = g.b.findIndex((b) => b[0] === 10)) {
+function trade(
+  i,
+  j,
+  id = g.b.findIndex((b) => b[0] === 10),
+  amount = tradeLots[0],
+) {
   const b = g.b[id];
-  if (b?.[0] !== 10 || g.r[i] < 20) return;
-  changeStock("交易付出", i, -20);
-  changeStock("交易收入", j, 14 + tier(b));
+  if (
+    b?.[0] !== 10 ||
+    !tradeLots.includes(amount) ||
+    i === j ||
+    !goods[i] ||
+    !goods[j] ||
+    g.r[i] < amount
+  )
+    return;
+  changeStock("交易付出", i, -amount);
+  changeStock("交易收入", j, tradeYield(amount, marketRate(tier(b))));
   if (g.q === 14) {
     $("modal").close();
     finish();
@@ -268,7 +290,7 @@ function trade(i, j, id = g.b.findIndex((b) => b[0] === 10)) {
   }
   save();
   stock();
-  market(b);
+  market(b, amount);
 }
 function catalogue() {
   const groups = [

@@ -86,24 +86,153 @@ def design(k):
   beam((0,0,3.84),(0,0,5.13),1.54,tiles[0],.065,18)
   box(0,-1.51,0,.84,.41,1.6,timber)
   for z in [1.55,3.6]:beam((0,0,z),(0,0,z+.16),1.59 if z<2 else 1.34,trim,n=18)
- elif k in [13,14]:
-  for x in [-2.09,2.09]:tower(x,0,0,1.83)
-  home(0,0,1.91,2.06,1.98,.86,False,k==14)
-  if k==13:
-   box(0,0,0,2,1.86,2,wall)
-   for i in range(5):box(-.8+i*.4,0,2.74,.24,1.92,.42,stone)
- elif k in [16,17,18]:
-  home(-.76,0,0,3.18,3.5,2.2)
-  if k==16:tower(1.35,.03,0,2.56)
-  elif k==17:home(1.47,.44,0,1.49,3,2.96,False)
-  else:
-   home(1.52,0,0,1.51,3.5,1.6,False)
-   for w,h in [(1.13,.29),(.29,1.13)]:box(-.76,-1.87,1.42-h/2,w,.13,h,red)
- elif k in [1,3,4,7,8,9,10,11,12,19,20]:
-  home(-.48,.64,0,3.97 if k!=4 else 2.8,2.62,1.91 if k!=7 else 2.71)
-  if k in [1,11]:
+ elif k==13:
+  # Long parapet with a continuous stone face.
+  for j in range(6):
+   for i in range(7):
+    box((i-3)*.84,0,j*.38,.827,1.4,.37,random.choice(['878476','a59f8c','99917d','b2a794']))
+  box(0,0,2.28,6,1.64,.19,trim)
+  for i in range(8):
+   box((i-3.5)*.77,-.59,2.47,.49,.38,.52,stone)
+ elif k==14:
+  for side in [-1,1]:
+   home(side*2,0,0,1.48,2.12,2.23,False,False)
+   box(side*2,0,2.23,1.65,2.29,.2,stone)
+  home(0,0,2.4,5.33,1.97,.93,False)
+  for x in [-1.1,1.1]:box(x,-.92,0,.23,.24,2.5,trim)
+  for x in range(-4,5):box(x*.24,-.94,1.97,.1,.095,.48,timber)
+ elif k==16:
+  for x in [-1.28,1.28]:
+   home(x,.52,0,1.96,2.8,1.57)
+  fence(0,-1.86,4.65)
+ elif k==17:
+  # A stepped library court with a tall reading room.
+  for i in range(4):box(0,-1.99+i*.28,0,2.42-i*.13,.38,.13*(i+1),cream)
+  box(0,.46,0,5.14,2.98,.51,stone)
+  home(0,.52,.51,4.58,2.34,1.58)
+  for x in [-2,-1,1,2]:
+   beam((x,-1.05,.48),(x,-1.05,2.17),.108,cream)
+  home(0,.56,2.6,2.62,1.74,1.08,False,nation!=2)
+  if nation==2:ball(0,.57,3.67,1.49,1.14,1.01,'308180',20)
+  for x in [-1.83,1.83]:
+   box(x,-1.69,0,.73,.53,.73,stone)
+   ball(x,-1.69,1.03,.42,.38,.65,'486637')
+ elif k==18:
+  # A white ward with two green awnings and a prominent medical sign.
+  for x in [-1.76,1.76]:
+   box(x,.13,0,1.65,3.38,1.48,'f3e8cf')
+   for z in [.12,1.37]:box(x,.13,z,1.78,3.43,.12,trim)
+   for y in [-1,-.24,.52,1.28]:box(x+.84,y,.51,.06,.4,.61,'31584d')
+   for dx in [-.43,.43]:box(x+dx,-1.58,.42,.48,.1,.75,'31584d')
+   for j in range(9):box(x,.13+(j-4)*.4,1.53,1.87,.398,.15,'428374' if j%2 else '36695c')
+  box(0,.13,0,1.92,3.77,2.82,'ffeed8')
+  roof(0,.13,2.82,1.99,3.85)
+  box(0,-1.8,0,1.05,.2,1.32,timber)
+  for w,h in [(1.34,.43),(.43,1.34)]:box(0,-1.9,2.09-h/2,w,.12,h,'b62223')
+  for x in [-1.99,1.99]:
+   for j in range(3):ball(x+j*.22,-1.97,.34,.24,.22,.33,'588148')
+ elif k==12:
+  # Round grain stores with straw caps and dark timber bands.
+  for x,y,h,r in [(-1.45,.81,2.23,1.07),(.95,.83,2.76,1.14),(.02,-1.05,1.74,1.01)]:
+   beam((x,y,.1),(x,y,h),r,'d79442',n=22)
+   for j in range(16):
+    a=j*pi/8
+    beam((x+r*cos(a),y+r*sin(a),.1),(x+r*cos(a),y+r*sin(a),h),.046,light)
+   for z in [.17,h*.6,h-.16]:beam((x,y,z),(x,y,z+.11),r+.055,timber,n=22)
+   for j in range(4):
+    beam((x,y,h+j*.25),(x,y,h+j*.25+.3),r*(1.18-j*.27),['d7a547','e7bc60','d59430','efd07a'][j],r*(.88-j*.27),20)
+   ball(x,y,h+1,.12,.12,.19,trim)
+   box(x,y-r,.21,.62,.17,.92,timber)
+  for x,y in [(1.54,-1.46),(2,-.92),(2.28,-1.62),(-1.86,-1.41)]:
+   ball(x,y,.45,.39,.36,.45,cream)
+   beam((x,y,.77),(x,y,.97),.13,light,.23)
+ elif k==11:
+  # Open-front forge. The offset chimney stays visible at low zoom.
+  home(-1,.9,0,2.94,1.76,1.69)
+  roof(-1,-.91,1.76,2.96,1.6)
+  for x in [-2.36,.36]:box(x,-1.64,0,.16,.16,1.83,trim)
+  for i in range(12):
+   w=max(.86,1.96-i*.16)
+   box(1.55,.06,i*.35,w,w,.344,['685653','87736a','64514b'][i%3])
+  for z in [3.62,4.12]:box(1.55,.06,z,1.13,1.13,.18,dark)
+  box(1.55,.06,4.3,.71,.71,.02,'201919')
+  box(1.55,-.93,.19,1.56,.48,1.16,dark)
+  box(1.55,-1.2,.29,1.17,.11,.87,'ee5013')
+  for j in range(5):ball(1.13+.2*j,-1.28,.48,.16,.14,.18+.25*(j%2),'ffcd43')
+  for z,w in [(.07,1.43),(.41,.69),(.76,1.58)]:box(-.78,-1.78,z,w,.62,.33,'43414a')
+ elif k==7:
+  # Walled drill yard with tall standards.
+  home(0,1.05,0,4.48,1.59,2.13)
+  for side in [-1,1]:
+   x=side*2.16
+   box(x,-.86,0,.44,2.62,.96,stone)
+   box(x,-.86,.97,.57,2.69,.16,trim)
+   for j in range(3):
+    y=-1.87+j*.9
+    box(x,y,1.12,.47,.44,.45,stone)
+   box(x,-1.94,0,.145,.145,4.12,timber)
+   ball(x,-1.94,4.12,.137,.137,.18,gold)
+   u=x-side*.49
+   box(u,-1.94,3.93,1.28,.11,.11,gold)
+   box(u,-1.94,2.14,.95,.09,1.79,'b82225')
+   for z in [2.57,3.12]:
+    for d in [-1,1]:beam((u,-2,z),(u+d*.34,-2,z+.32),.086,gold)
+   for j in range(2):
+    u=side*(1.11+.52*j)
+    beam((u,-.41,.86),(u,-.61,.86),.43,gold,n=12)
+    beam((u,-.6,.86),(u,-.69,.86),.36,'872725',n=12)
+    ball(u,-.68,.86,.14,.12,.14,gold)
+ elif k==8:
+  # Open bays with permanent horse silhouettes, separate from roaming units.
+  box(0,1.54,.06,5.06,.19,2.18,timber)
+  roof(0,.57,2.17,5.14,2.34)
+  for x in [-2.52,-.84,.84,2.52]:
+   box(x,-.55,0,.18,.18,2.29,trim)
+   box(x,.42,0,.14,2.62,1.26,light)
+  for x,col in [(-1.68,'a96432'),(0,'e7d5b6'),(1.68,'563323')]:
+   ball(x,.32,1.02,.52,.83,.64,col)
+   beam((x,.15,1.07),(x,-.91,1.76),.43,col,.29)
+   ball(x,-1.07,1.63,.32,.41,.4,col)
+   ball(x,-1.4,1.45,.24,.26,.23,'473027')
+   for side in [-1,1]:
+    beam((x+.18*side,-.98,1.81),(x+.25*side,-.95,2.16),.099,col,.02)
+    ball(x+.255*side,-1.28,1.72,.048,.048,.058,dark)
+   box(x,-.84,.07,1.54,.13,.86,timber)
+  fence(0,-2.05,5.33)
+ elif k in [1,3,4,9,10,19,20]:
+  if k==3:
+   roof(-.4,.64,2.17,4.3,2.2)
+   for x in [-2.34,1.51]:
+    for y in [-.43,1.61]:box(x,y,0,.22,.22,2.23,timber)
+   for j in range(7):beam((-2.3,.54,.26+j*.26),(1.58,.54,.26+j*.26),.14,light)
+  elif k==4:
+   home(-1.5,.85,0,1.85,1.63,1.39)
+   for x in [.47,2.27]:beam((x,1.21,0),(1.33,1.21,3.8),.14,timber)
+   beam((1.33,1.3,3.66),(1.33,-1.19,3.66),.16,light)
+   beam((1.33,.83,2.04),(1.33,-.67,3.61),.09,timber)
+   beam((1.33,-1.08,1.79),(1.33,-1.08,3.71),.039,dark)
+   box(1.33,-1.08,1.45,1,.8,.64,stone)
+   box(1.33,-1.08,1.6,1.05,.84,.11,dark)
+  elif k==19:
+   home(-1.19,1.03,0,2.42,1.55,1.42)
+   for x in [-2.6,2.6]:
+    for j in range(6):box(x,-2+.78*j,0,.12,.13,.91,timber)
+    for z in [.31,.66]:box(x,-.06,z,.11,4.1,.12,light)
+   for x,y in [(.68,.72),(1.35,-.6)]:
+    ball(x,y,.57,.53,.39,.39,'f0e0b9')
+    ball(x+.45,y-.21,.68,.25,.2,.24,'49352a')
+    for dx in [-.27,.27]:box(x+dx,y-.17,0,.12,.12,.47,timber)
+  elif k==20:
+   home(-1.43,.83,0,1.9,1.87,1.54)
+   beam((1,.33,0),(1,.33,4.04),.083,timber)
+   for j in range(8):
+    z=1.25+j*.32
+    mesh([(1,.33,z),(1,.33,z+.32),(2.64-j*.2,.33,z+.32),(2.84-j*.2,.33,z)],[(0,1,2,3)],'f5ddab' if j%3 else '287988')
+   for z in [.27,.55]:beam((-.48,.33,z),(2.36,.33,z),.23,light)
+  else:home(-.48,.64,0,3.97,2.62,1.91)
+  if k==1:
    box(-1.58,.57,1.9,.55,.58,1.76,stone);box(-1.58,.57,3.6,.69,.7,.21,timber)
-  if k in [1,8,19]:fence(.1,-2.08,5.36)
+  if k in [1,19]:fence(.1,-2.08,5.36)
   if k==3:
    for j in range(3):
     for i in range(5-j):
@@ -114,20 +243,6 @@ def design(k):
   if k==4:
    for i in range(23):
     ball(random.uniform(-.5,2.4),random.uniform(-2,-.65),.26,.52,.43,random.uniform(.31,1.1),random.choice([stone,'666268','cebd98']),6)
-  if k==7:
-   for x in [-1.93,1.08]:
-    box(x,-.84,.6,.79,.11,1.96,red)
-    box(x,-.925,.65,.12,.09,1.82,gold)
-    box(x,-.91,2.55,.95,.15,.11,light)
-   for x in [-2.22,2.22]:
-    box(x,-1.74,.01,.16,.16,3.63,timber)
-    ball(x,-1.74,3.67,.13,.13,.15,gold)
-    mesh([(x,-1.74,3.57),(x+1.16,-1.82,3.12),(x,-1.74,2.72)],[(0,1,2)],red)
-   for i in range(4):box(-.45,-2+i*.32,0,1.64,.34,.1+.08*i,stone)
-  if k==8:
-   roof(-.49,-1.22,1.67,4.33,1.25)
-   for i in [-2.46,-1.13,.22,1.47]:box(i,-1.84,0,.15,.15,1.74,timber)
-   for j in range(3):box(2.12,.01,j*.46,1.12,1.15,.45,'d2a642')
   if k==19:
    for i in range(3):
     beam((1.97,.62+i*.47,0),(1.97,.62+i*.47,1.33),.36,'c59839',.31)
@@ -139,16 +254,10 @@ def design(k):
     x=-1.77+i*.67
     box(x,-1.65,0,.62,.73,.5,light)
     for a in [-.16,.13]:ball(x+a,-1.68,.57,.16,.19,.19,[red,gold,'769431'][i%3])
-  if k in [9,11,12]:
+  if k==9:
    for x in [-1.7,.05,1.8]:
-    if k==9:
-     for r,color in [(.56,cream),(.37,red),(.19,cream),(.09,red)]:beam((x,-1.34,1),(x,-1.5+r*.2,1),r,color,n=20)
-     box(x,-1.36,0,.13,.18,1,timber)
-    else:
-     for j in range(2 if k==12 else 1):beam((x,-1.46,j*.71),(x,-1.46,j*.71+.7),.38,light,n=12)
-   if k==11:
-    beam((1.88,.1,0),(1.88,.1,2.81),.86,'544642',.4)
-    beam((1.88,.1,2.81),(1.88,.1,3),.53,stone)
+    for r,color in [(.56,cream),(.37,red),(.19,cream),(.09,red)]:beam((x,-1.34,1),(x,-1.5+r*.2,1),r,color,n=20)
+    box(x,-1.36,0,.13,.18,1,timber)
   if k==20:
    for j in range(6):box(1.96,-2+j*.36,.11,2.4,.34,.14,light)
    for i in [1.15,2.84]:box(i,-2,0,.16,.16,.72,timber)

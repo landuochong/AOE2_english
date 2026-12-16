@@ -31,6 +31,12 @@ function villager(
 ) {
   if (aboard(x, y)) return;
   if (cargo === 8) return woodCarrier(x, y, angle, distance, size);
+  if (
+    sex === "guard" &&
+    !cargo &&
+    patrolSprite(sex, x, y, angle, distance, size)
+  )
+    return;
   const walking = distance !== null;
 
   const phase = walking ? distance / (size * 29) : 0;
@@ -158,140 +164,6 @@ function walkPath(route, f, sex, size, cargo) {
     cargo,
   );
 }
-// One permanent worker per mill. The building index stays stable in the append-only save.
-function tickMills(dt) {
-  if (dt <= 0) return;
-  let changed = false;
-  for (const [id, [kind, x, y]] of g.b.entries()) {
-    if (kind !== 3) continue;
-    let trip = g.millTrips[id];
-    if (!trip) {
-      const node = nearestTree(available(0, true), x, y);
-      if (node == null) continue;
-      const route = forestRoute(node, x, y + 24);
-      const { a, b } = route.legs[0];
-      const { dest, route: haul } = delivery(a, b, 0);
-      const back =
-        dest.x === x && dest.y === y + 24
-          ? null
-          : landRoute(dest.x, dest.y, x, y + 24, true);
-      trip = g.millTrips[id] = {
-        dest,
-        haul,
-        back,
-        haulTime: haul.length / 46 + 0.4,
-        i: 0,
-        node,
-        route,
-        travel: route.length / 46 + 0.4,
-        t: 0,
-      };
-    }
-    trip.t += dt;
-    if (!trip.harvested && trip.t >= trip.travel + 4) {
-      harvest(trip);
-      changed = true;
-    }
-    const arrival = trip.travel + 4 + (trip.haulTime ?? trip.travel);
-    if (!trip.delivered && trip.t >= arrival) {
-      g.resources[0].buffer += deposits[0].units;
-      trip.delivered = true;
-      changed = true;
-    }
-    // Allow the mill to process its load before dispatching the next worker.
-    const cycle = (5 * deposits[0].units) / output(g.b[id]);
-    if (
-      trip.delivered &&
-      trip.t >= Math.max(cycle, arrival + 2 + (trip.back?.length ?? 0) / 46)
-    )
-      delete g.millTrips[id];
-  }
-  if (changed) {
-    stock();
-    if (!move && !siege) save();
-  }
-}
-function drawMillWorkers() {
-  for (const [id, [kind, x, y]] of g.b.entries()) {
-    if (kind !== 3) continue;
-    const trip = g.millTrips[id];
-    if (trip?.delivered && trip.back) {
-      const elapsed = trip.t - trip.travel - 4 - trip.haulTime;
-      if (elapsed < trip.back.length / 46) {
-        walkPath(
-          trip.back,
-          (Math.max(0, elapsed) * 46) / trip.back.length,
-          "logger",
-          1.13,
-        );
-        continue;
-      }
-    }
-    if (!trip || trip.delivered) {
-      villager(x - 8, y + 24, 315, null, "logger", 1.13);
-      continue;
-    }
-    const { route, t, travel } = trip;
-    if (t < travel) walkPath(route, 1 + t / travel, "logger", 1.13);
-    else if (!trip.harvested) {
-      const { a, b } = route.legs[0];
-      shadow(a, b, 15, 6);
-      actorFrame(c, "forester", a, b, 45, ((t - travel) * 1.35) % 1, 1.26 * 53);
-    } else
-      walkPath(
-        trip.haul ?? route,
-        (t - travel - 4) / (trip.haulTime ?? travel),
-        "logger",
-        1.13,
-        8,
-      );
-  }
-}
-// Production remains on the five-second economy tick. Reuse the same
-// receiving doors for transport animations until the building list changes.
-const freightCache = new WeakMap();
-function freightDoor(source, item) {
-  let entry = freightCache.get(source);
-  if (entry?.size !== g.b.length) {
-    const [kind, x, y] = source;
-    const [u, v] = kind === 20 ? entrance(source) : [x, y + 29];
-    const { dest } = delivery(u, v, item, kind === 20, source);
-    entry = { size: g.b.length, door: [dest.x, dest.y] };
-    freightCache.set(source, entry);
-  }
-  return entry.door;
-}
-function residents(t) {
-  drawMillWorkers();
-  for (let i = 0; i < Math.min(20, g.r[3] - soldiers() - 1); i++) {
-    const source = g.b[1 + (i % (g.b.length - 1))] || g.b[0];
-    const [kind, x, y] = source;
-    if (kind === 3) continue;
-    if (kind === 4 && !supply(1, 1, false)) {
-      villager(x - 12, y + 25, 315, null, "male", 1.13);
-      continue;
-    }
-    const [ox, oy] = townDoor(x, y);
-    const cargo = { 2: 5, 4: 52, 19: 13, 20: 28 }[kind];
-    const origin = cargo
-      ? freightDoor(source, kind === 4 ? 2 : 1)
-      : [ox - 37 + (i % 4) * 23, oy - 13 + (i % 3) * 5];
-    const [workX, workY] =
-      kind === 20 ? entrance(source) : [x + (i % 2 ? 21 : -18), y + 29];
-    const route = pathTo(workX, workY, origin);
-    const travel = route.length / (38 + (i % 4) * 3) + 0.5;
-    const wait = 2.7 + ((i * 1.7) % 4);
-    const time = (t + 7.3 * i) % (2 * travel + wait + 3);
-    const sex = i % 2 ? "male" : "female";
-    if (time < travel) walkPath(route, time / travel, sex, 1.13);
-    else if (time < travel + wait)
-      villager(workX, workY, i % 2 ? 135 : 45, null, sex, 1.13);
-    else if (time < 2 * travel + wait)
-      walkPath(route, 1 + (time - travel - wait) / travel, sex, 1.13, cargo);
-    else villager(...origin, 225, null, sex, 1.13);
-  }
-}
-
 function beginBuild(k, x, y) {
   const departure = g.roamed
     ? makeRoute([[g.x, g.y], ...heroPath(x - 28, y + 23)])
@@ -368,7 +240,9 @@ function tickBuild(dt) {
     else {
       save();
       ui();
-      toast(names[b.k] + " 已竣工");
+      toast(
+        names[b.k] + " 已竣工" + (workerCargo[b.k] ? "，点击建筑派工" : ""),
+      );
     }
     return;
   }
