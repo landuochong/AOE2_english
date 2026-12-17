@@ -43,6 +43,7 @@ function accepts(kind, item, fish = false) {
   return (
     kind === 0 ||
     kind === 15 ||
+    (kind === 4 && item === 3) ||
     kind === [3, 12, 4][item] ||
     (fish && kind === 20)
   );
@@ -54,7 +55,7 @@ function entrance([k, x, y]) {
 function delivery(x, y, item, fish = false, source = null) {
   const options = [];
   for (const b of g.b) {
-    if (b === source || !accepts(b[0], item, fish)) continue;
+    if (offline(b) || b === source || !accepts(b[0], item, fish)) continue;
     const [u, v] = entrance(b);
     options.push({ kind: b[0], x: u, y: v, d: Math.hypot(x - u, y - v) });
   }
@@ -89,7 +90,7 @@ function tripSetup(j) {
     y += 8;
     j.forestTrip = true;
   } else if (j.wild) {
-    const [, u, v] = gameAnimals[j.wild];
+    const [, u, v] = wildHome(j.wild);
     x = u - 15;
     y = v + 8;
   }
@@ -136,7 +137,7 @@ function cancelGather(quiet = false) {
     toast(g.cargo ? "已停下，物资仍随身携带" : "已取消" + sites[j.i].name);
 }
 function deliverCargo(depot = null) {
-  if (!g.cargo || g.job || g.build || mode || move || siege) return;
+  if (!g.cargo || g.job || heroBuilding() || mode || move || siege) return;
   if (paused) return toast("请先恢复时间");
   const { i } = g.cargo;
   if (depot && (!g.b.includes(depot) || !canStore(depot))) return;
@@ -165,12 +166,20 @@ function deliverCargo(depot = null) {
   ui();
 }
 function startGather(i, node, wild) {
+  if (normalMode())
+    return assignResource({
+      kind: i,
+      node,
+      wild,
+      x: sites[i].x,
+      y: sites[i].y,
+    });
   if (combatParty()) return toast("战斗队无法采集，请先让士兵和车辆归营");
   if (g.cargo) return toast("请先把随身物资送回入库");
   if (g.founding) return;
   scoutingOrder = false;
   if (paused) return toast("请先恢复时间");
-  if (g.job || move || siege || g.build) return;
+  if (g.job || move || siege || heroBuilding()) return;
   if ([3, 4, 11].includes(g.q)) return toast("请先护送村民回家");
   if (!wild && i < deposits.length) {
     const free = available(i, true);
@@ -182,7 +191,8 @@ function startGather(i, node, wild) {
       return toast("剩余矿石已有村民在开采");
     if (!free.length && i === 2)
       return toast("鹿群已离开，点「选猎物」查看其他动物");
-    if (!free.length && i === 0) return toast("林木用尽，可在市场换取木材");
+    if (!free.length && i === 0)
+      return toast("林地正在恢复，可先在市场换取木材");
     if (!free.length)
       return toast(deposits[i].label + " · " + replenishIn(i) + " 秒后恢复");
     if (!free.includes(node))
@@ -222,6 +232,7 @@ function tickGather(dt) {
   if (justHarvested) {
     if (j.wild) {
       g.hunted[j.wild] = true;
+      g.nature.huntedAt[j.wild] = g.time;
       j.harvested = true;
     } else harvest(j);
   }
@@ -324,7 +335,7 @@ function tickGather(dt) {
   if (cancel && cancel.textContent !== label) cancel.textContent = label;
 }
 function updateResourceButtons() {
-  if (g.job || g.build || (!g.opening && !gatherMenu)) return;
+  if (g.job || heroBuilding() || (!g.opening && !gatherMenu)) return;
   for (let i = 0; i < deposits.length; i++) {
     const label = $("remaining" + i);
     if (!label) continue;
@@ -339,6 +350,7 @@ function updateResourceButtons() {
   }
 }
 function gatheringPanel() {
+  if (normalMode()) return normalTools();
   if (combatParty() && !g.job) {
     if (g.q === 16 && !mode) {
       const button = $("quest").querySelector("button.gold");
@@ -375,7 +387,9 @@ function gatheringPanel() {
           " 只</small></button>"
         : "") +
       (!g.opening && !g.job
-        ? '<button onclick="gatherMenu=false;ui()">建造</button>'
+        ? '<button onclick="gatherMenu=false;ui()">' +
+          (g.build ? "返回" : "建造") +
+          "</button>"
         : "");
     updateResourceButtons();
   } else
@@ -393,13 +407,14 @@ function drawGather(t) {
     if (!activeSite(i)) continue;
     at(s.x, s.y, 1, () => {
       if (i === 0) {
-        // The forest is drawn behind buildings.
+        // Trees are sorted together with buildings.
       } else if (i === 1) {
         drawMine();
       } else if (i === 2) {
         herd(t);
       } else {
-        if (!count(20) && g.build?.k !== 20) sprite("dock", 29, 17, 0.9);
+        if (!count(20) && !worksites().some((b) => b.k === 20))
+          sprite("dock", 29, 17, 0.9);
         for (let m = 0; m < 4; m++) {
           const a = t * 0.68 + m * 1.6;
           c.save();
@@ -424,8 +439,16 @@ function drawGather(t) {
         !g.job &&
         !move &&
         !siege &&
-        !g.build
+        !heroBuilding()
       ) {
+        if (g.standard && i === 1) {
+          const amount = available(1).length * deposits[1].units;
+          mineralLabel(
+            amount ? "石矿 · " + amount : "恢复 " + replenishIn(1) + " 秒",
+            "#f1efe6",
+          );
+          return;
+        }
         c.fillStyle = "#18332ef5";
         c.strokeStyle = "#ffe399";
         c.lineWidth = 1.5;
@@ -469,20 +492,22 @@ function drawGather(t) {
       c.font = "bold 13px system-ui";
       c.fillText(destinationName(j) + " · " + goods[s.item], x, y + 5);
     }
-    oval(j.x, y, 14, 6, "#ffdb6d");
+    person(j.x, y, () => groundDetail(() => oval(j.x, y, 14, 6, "#ffdb6d")));
     if (j.working) {
       if (j.i === 0 || j.i === 1) {
         const lean = Math.pow(Math.sin(t * 4.3), 4);
-        shadow(j.x, y, 17, 7);
-        actorFrame(
-          c,
-          j.i === 0 ? "forester" : "worker",
-          j.x,
-          y,
-          45,
-          ((t * 4.3) / Math.PI) % 1,
-          1.4 * 53,
-        );
+        person(j.x, y, () => {
+          shadow(j.x, y, 17, 7);
+          actorFrame(
+            c,
+            jobActions[j.i],
+            j.x,
+            y,
+            45,
+            ((t * 4.3) / Math.PI) % 1,
+            1.4 * 53,
+          );
+        });
         if (lean > 0.6)
           for (let n = 0; n < 4; n++)
             oval(j.x + 21 + n * 2, y - 18 - n * lean * 4, 2, 1, "#ffe1a9");
@@ -490,29 +515,37 @@ function drawGather(t) {
         const elapsed = j.t - (j.outTime ?? s.out[0]);
         if (j.i === 2) {
           if (j.wild) drawHunter(j, elapsed);
-          else villager(j.x, y, [135, 90, 45][j.node], null, "farmer", 1.4);
+          else
+            person(j.x, y, () => {
+              shadow(j.x, y, 17, 7);
+              actorFrame(
+                c,
+                "tracking",
+                j.x,
+                y,
+                [135, 90, 45][j.node],
+                elapsed * 0.68,
+                1.4 * 53,
+              );
+            });
         } else {
           villager(j.x, y, 0, null, "farmer", 1.4);
           fishingLine(c, j.x, y, elapsed);
         }
       }
-    } else if (j.i === 0 && j.carry) {
-      woodCarrier(
-        j.x,
-        y,
-        j.face,
-        j.route ? j.distance : Math.max(0, 340 - j.distance),
-        1.4,
-      );
     } else
       villager(
         j.x,
         y,
         j.face,
-        j.walking ? (j.carry ? 400 - j.distance : j.distance) : null,
-        j.i === 0 ? "logger" : j.i === 1 ? "male" : "farmer",
+        j.walking
+          ? j.carry && !j.route
+            ? 400 - j.distance
+            : j.distance
+          : null,
+        tripRoles[j.i],
         1.4,
-        j.carry ? [8, 52, 13, 28][j.i] : false,
+        j.carry ? tripCargo[j.i] : false,
       );
     if (j.working) {
       rect(j.x - 26, y + 10, 52, 6, "#223634");

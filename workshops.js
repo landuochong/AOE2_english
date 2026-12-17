@@ -22,7 +22,7 @@ function soldiers() {
   return Object.values(roster()).reduce((a, b) => a + b, 0);
 }
 function reservedBeds() {
-  return g.b.filter((b) => troopKinds.includes(b[4]?.order?.kind)).length;
+  return g.b.reduce((total, b) => total + trainingCount(b[4]), 0);
 }
 function hasTroop(kind) {
   return (
@@ -116,11 +116,15 @@ const products = {
 const troopKinds = Object.keys(products).filter((k) =>
   trainingSites.includes(products[k].building),
 );
+function factory(kind) {
+  const k = products[kind].building;
+  return g.standard && k === 15 ? 22 : k;
+}
 function machines(kind) {
-  return g.b.filter((b) => b[0] === 15 && b[4]?.[kind]).length;
+  return g.b.filter((b) => b[0] === factory(kind) && b[4]?.[kind]).length;
 }
 function constructionSeconds(k) {
-  return duration[k];
+  return Math.ceil(duration[k] * (knows("crane") ? 0.75 : 1));
 }
 function roadSeconds() {
   const base =
@@ -139,6 +143,11 @@ function roadSeconds() {
   return base / (1 + support * 0.25);
 }
 function workTime(b, p) {
+  if (g.standard)
+    return Math.ceil(
+      p.time *
+        (b[0] === 22 ? (knows("craft") ? 0.75 : 1) : knows("drill") ? 0.8 : 1),
+    );
   return Math.ceil(
     p.time *
       (trainingSites.includes(b[0])
@@ -148,12 +157,21 @@ function workTime(b, p) {
           : 1),
   );
 }
+const unitResearch = { crossbow: "bows", cavalry: "horses" };
 function blockedOrder(b, kind) {
+  if (offline(b)) return "需修复";
   const p = products[kind];
-  if (!p || b[0] !== p.building || !g.b.includes(b)) return "无法生产";
-  if (tier(b) < p.level) return names[b[0]] + "升至 " + p.level + " 级解锁";
+  if (!p || b[0] !== factory(kind) || !g.b.includes(b)) return "无法生产";
+  if (b[4]?.study) return "研究中";
+  const tech = unitResearch[kind];
+  if (g.standard && tech && !knows(tech)) return "需" + studies[tech][2];
+  if (!g.standard && tier(b) < p.level)
+    return names[b[0]] + "升至 " + p.level + " 级解锁";
   if (b[4]?.[kind]) return "已配备";
-  if (b[4]?.order) return "工位忙碌";
+  if (normalMode() && troopKinds.includes(kind)) {
+    const reason = trainingLock(b);
+    if (reason) return reason;
+  } else if (b[4]?.order) return "工位忙碌";
   if (troopKinds.includes(kind) && !roomLeft())
     return cap() >= populationLimit ? "全国人口已满" : "需增加住房";
   if (p.cost.some((v, i) => v > g.r[i])) return "物资不足";
@@ -165,13 +183,15 @@ function startOrder(b, kind) {
   const p = products[kind];
   p.cost.forEach((v, i) =>
     changeStock(
-      trainingSites.includes(p.building) ? "士兵训练" : "城堡制造",
+      trainingSites.includes(p.building) ? "士兵训练" : "器械制造",
       i,
       -v,
     ),
   );
   b[3] ??= 0;
   b[4] ??= {};
+  if (normalMode() && troopKinds.includes(kind))
+    return enqueueTraining(b, { kind, seconds: workTime(b, p) });
   b[4].order = { kind, start: g.time, due: g.time + workTime(b, p) };
   $("modal").close();
   stock();
@@ -183,6 +203,7 @@ function cancelOrder(b) {
   if (!order || !g.b.includes(b)) return;
   products[order.kind].cost.forEach((v, i) => changeStock("取消生产", i, v));
   delete b[4].order;
+  nextTraining(b[4], g.time);
   settleWaiting();
   stock();
   save();
@@ -191,24 +212,31 @@ function cancelOrder(b) {
 function tickOrders() {
   let changed = false;
   for (const b of g.b) {
-    const state = b[4],
-      order = state?.order;
-    if (!order || g.time < order.due) continue;
-    if (troopKinds.includes(order.kind)) {
-      if (g.r[3] >= cap()) continue;
-      if (order.kind === "guard") state.guards = (state.guards || 0) + 1;
-      else {
-        state.troops ??= {};
-        state.troops[order.kind] = troopCount(b, order.kind) + 1;
-      }
-      g.r[3]++;
-    } else state[order.kind] = true;
-    delete state.order;
-    changed = true;
-    toast(
-      products[order.kind].name +
-        (troopKinds.includes(order.kind) ? "训练完成" : "制造完成"),
-    );
+    if (offline(b)) continue;
+    const state = b[4];
+    while (state?.order && g.time >= state.order.due) {
+      const order = state.order;
+      if (troopKinds.includes(order.kind)) {
+        if (g.r[3] >= cap()) {
+          order.needsHousing = true;
+          break;
+        }
+        if (order.kind === "guard") state.guards = (state.guards || 0) + 1;
+        else {
+          state.troops ??= {};
+          state.troops[order.kind] = troopCount(b, order.kind) + 1;
+        }
+        g.r[3]++;
+        rallyNewUnit(b, order.kind);
+      } else state[order.kind] = true;
+      delete state.order;
+      nextTraining(state, order.needsHousing ? g.time : order.due);
+      changed = true;
+      toast(
+        products[order.kind].name +
+          (troopKinds.includes(order.kind) ? "训练完成" : "制造完成"),
+      );
+    }
   }
   if (changed) {
     updatePartyButton();
@@ -217,43 +245,53 @@ function tickOrders() {
   }
 }
 function workshopPanel(b) {
-  if (![...trainingSites, 15].includes(b[0])) return "";
+  if (![...trainingSites, factory("cart")].includes(b[0])) return "";
   const order = b[4]?.order;
   let body = trainingSites.includes(b[0])
     ? `<p>${populationInfo()}</p><small>每人占 1 人口 · 全国上限 200</small>`
-    : `<p>本城堡工坊 · ${tier(b) === 1 ? "尚未开放" : tier(b) === 2 ? "标准工期" : "新订单耗时减少 25%"}</p>`;
+    : g.standard
+      ? "<p>器械工坊 · 每种限一辆</p>"
+      : `<p>本城堡工坊 · ${tier(b) === 1 ? "尚未开放" : tier(b) === 2 ? "标准工期" : "新订单耗时减少 25%"}</p>`;
   if (order)
-    body += `<div class="order"><b>${products[order.kind].name} · 剩余 ${Math.ceil(order.due - g.time)} 秒</b><progress max="${order.due - order.start}" value="${g.time - order.start}"></progress><small>返回地图后继续计时</small><button id="cancelOrder">取消并退还物资</button></div>`;
+    body += `<div class="order"><b>${products[order.kind].name} · ${productionTime(order)}</b><progress max="${order.due - order.start}" value="${g.time - order.start}"></progress><small>返回地图后继续计时</small><button id="cancelOrder">取消并退还物资</button></div>`;
   for (const [kind, p] of Object.entries(products)) {
-    if (p.building !== b[0] || order?.kind === kind) continue;
+    if (
+      factory(kind) !== b[0] ||
+      (order?.kind === kind && !(normalMode() && troopKinds.includes(kind)))
+    )
+      continue;
     const reason = blockedOrder(b, kind);
     const cost = p.cost
       .map((v, i) => (v ? v + goods[i] : ""))
       .filter(Boolean)
       .join(" · ");
-    body += `<div class="product"><div><b>${p.name}${troopKinds.includes(kind) ? " · 本地 " + troopCount(b, kind) : ""}</b><small>${p.help}</small><small>${cost} · ${workTime(b, p)} 秒</small></div><button data-make="${kind}" ${reason ? "disabled" : ""}>${reason || (troopKinds.includes(kind) ? "训练" : "制造")}</button></div>`;
+    body += `<div class="product"><div><b>${p.name}${troopKinds.includes(kind) ? " · 本地 " + troopCount(b, kind) : ""}</b><small>${g.standard ? (troopKinds.includes(kind) ? "可组队或留守城镇" : "可随队出行或演练") : p.help}</small><small>${cost} · ${workTime(b, p)} 秒</small></div><button data-make="${kind}" ${reason ? "disabled" : ""}>${reason || (troopKinds.includes(kind) ? "训练" : "制造")}</button></div>`;
   }
-  if (b[0] === 15 && (b[4]?.cart || b[4]?.catapult))
+  if (b[0] === factory("cart") && (b[4]?.cart || b[4]?.catapult))
     body += '<button class="gold" id="previewRoad">攻城演练</button>';
-  return '<div class="workshop">' + body + "</div>";
+  return trainingPanel(b) + '<div class="workshop">' + body + "</div>";
 }
 function drawWorkshop(b, t) {
   const [k, x, y, , state] = b;
-  const patrol = trainingSites.includes(k)
-    ? troopKinds.filter((kind) => stationed(b, kind))
+  const rows = trainingSites.includes(k)
+    ? patrols.get(g.b.indexOf(b)) || []
     : [];
-  for (const [i, kind] of patrol.entries()) {
+  const cols = Math.max(k === 8 ? 3 : 4, Math.ceil(Math.sqrt(rows.length)));
+  for (const [i, { kind, id }] of rows.entries()) {
     const mounted = k === 8;
     const f = t * (mounted ? 1.12 : 0.72) + i * Math.PI;
-    const span = patrol.length === 2 ? (mounted ? 15 : 23) : 49;
+    const span = rows.length > 1 ? (mounted ? 10 : 13) : 49;
     const offset = Math.sin(f) * span;
-    const u = x + (patrol.length === 2 ? (i ? 1 : -1) * 39 : 0) + offset;
+    const width = Math.min(cols, rows.length - Math.floor(i / cols) * cols);
+    const u = x + ((i % cols) - (width - 1) / 2) * (mounted ? 68 : 44) + offset;
     const slope = (i ? -1 : 1) * 0.44;
-    const v = y + 39 + i * 11 + offset * slope;
+    const v =
+      y + 39 + Math.floor(i / cols) * (mounted ? 38 : 28) + offset * slope;
     const direction = Math.cos(f) > 0 ? 1 : -1;
     const angle = facing(direction, direction * slope);
     const distance = patrolDistance(f, span * Math.hypot(1, slope));
-    partyTargets.push({ b, kind, x: u, y: v });
+    markLife(id, u, v, mounted ? 78 : 62);
+    partyTargets.push({ b, kind, personId: id, x: u, y: v });
     if (mounted) drawRider(kind, u, v, angle, t, distance);
     else if (!patrolSprite(kind, u, v, angle, distance))
       villager(
@@ -290,7 +328,7 @@ function drawWorkshop(b, t) {
       poly("#ffda87", a, h - 9, a + 4, h - 3, a, h + 3, a - 4, h - 3);
     }
   }
-  if (k === 15) {
+  if (k === factory("cart")) {
     if (!siege && stationed(b, "catapult")) {
       partyTargets.push({ b, kind: "catapult", x: x - 61, y: y + 32 });
       siegeCart(x - 61, y + 32, 0.88);
@@ -300,6 +338,7 @@ function drawWorkshop(b, t) {
       drawRam(x + 57, y + 24);
     }
   }
+  if (offline(b)) return;
   const order = state?.order;
   const labels = [];
   if (k === 15) {
@@ -307,19 +346,12 @@ function drawWorkshop(b, t) {
     if (n) labels.push("驻军 " + n);
   }
   if (k === 5 && tier(b) > 1) labels.push(buildingTitle(b));
-  if (patrol.length && !order)
-    labels.push(
-      names[k] +
-        " " +
-        patrol.reduce((sum, kind) => sum + stationed(b, kind), 0),
-    );
-  if (k === 15)
+  if (rows.length && !order) labels.push(names[k] + " " + rows.length);
+  if (k === factory("cart"))
     for (const key of ["catapult", "cart"])
       if (stationed(b, key)) labels.push(products[key].name);
   if (order)
-    labels.push(
-      products[order.kind].name + " " + Math.ceil(order.due - t) + "秒",
-    );
+    labels.push(products[order.kind].name + " " + productionTime(order));
   if (!labels.length) return;
   const label = labels.join(" · "),
     h = y - (k === 15 ? 138 : isTurret(b) ? towerTop(b) + 21 : 110);
@@ -339,7 +371,7 @@ function drawWorkshop(b, t) {
     rect(
       x - w / 2,
       h + 6,
-      (w * (t - order.start)) / (order.due - order.start),
+      w * Math.min(1, (t - order.start) / (order.due - order.start)),
       3,
       "#94db9e",
     );

@@ -119,7 +119,7 @@ const { chromium } = require("playwright-core"),
       [before[0] - 2, before[1], before[2], before[3] + 60, 0],
     );
     console.log(
-      "PASS two workers, two different trees, exactly 60 raw timber after delivery, deer 3 → 2 → 1 → 0, no respawning and reload",
+      "PASS two workers, two different trees, exactly 60 raw timber after delivery, deer 3 → 2 → 1 → 0, no early respawning and reload",
     );
   } finally {
     await browser.close();

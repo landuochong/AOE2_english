@@ -15,18 +15,26 @@ const { chromium } = require("playwright-core"),
       await p.evaluate(() => (rate = 0));
     };
     await ready();
-    assert.deepEqual(await p.evaluate(() => upgrades), [
-      [3, 2400, 2000, 1000],
-      [5, 6000, 4400, 3000],
-      [8, 9600, 7200, 4800],
-      [12, 14400, 10800, 7200],
-      [16, 20000, 16000, 11000],
-    ]);
+    assert.deepEqual(
+      await p.evaluate(() =>
+        townPopulation.map((pop, rank) => [
+          pop,
+          ...upgradeCost([0, 0, 0, rank]),
+        ]),
+      ),
+      [
+        [3, 120, 100, 50],
+        [5, 240, 200, 100],
+        [8, 480, 400, 200],
+        [12, 960, 800, 400],
+        [16, 1920, 1600, 800],
+      ],
+    );
     await p.evaluate(() => {
       load(0);
       g.opening = false;
       g.q = 20;
-      g.r = [2399, 2000, 1000, 4];
+      g.r = [119, 100, 50, 4];
       g.b.push([2, 480, 490], [2, 610, 520]);
       ui();
       council();
@@ -41,7 +49,7 @@ const { chromium } = require("playwright-core"),
     assert.deepEqual(await p.evaluate(() => [g.b.map(tier), income(), g.r]), [
       [2, 1, 1],
       [1, 1, 1],
-      [77600, 78000, 79000, 4],
+      [79880, 79900, 79950, 4],
     ]);
     const pos = await p.evaluate(() => [
       640 + (480 - cx) * S,
@@ -59,7 +67,7 @@ const { chromium } = require("playwright-core"),
       [
         [2, 3, 1],
         [1, 1, 1],
-        [-400, 0, 0],
+        [-60, 0, 0],
       ],
     );
     await p.click("#stock");
@@ -78,7 +86,27 @@ const { chromium } = require("playwright-core"),
           $("modal").querySelector(":scope > button:nth-last-child(2)").click();
         if (!$("raise")) throw Error("no control " + k);
         const maxLevel = k === 5 ? 5 : 3;
-        for (let level = 1; level < maxLevel; level++) $("raise").click();
+        let expected = price[k].slice();
+        for (let level = 1; level < maxLevel; level++) {
+          const before = g.r.slice();
+          const displayed = [
+            ...$("improve").querySelectorAll(".costs:last-of-type > div"),
+          ].slice(-3);
+          if (
+            displayed.length !== 3 ||
+            displayed.some(
+              (el, i) => !el.textContent.includes("需 " + expected[i] + "库存"),
+            )
+          )
+            throw Error("display " + k + " level " + level);
+          $("raise").click();
+          if (
+            expected.some((amount, i) => before[i] - g.r[i] !== amount) ||
+            before[3] !== g.r[3]
+          )
+            throw Error("cost " + k + " level " + level);
+          expected = expected.map((v) => v * 2);
+        }
         if (
           tier(target) !== maxLevel ||
           tier(other) !== 1 ||
@@ -89,7 +117,7 @@ const { chromium } = require("playwright-core"),
         $("modal").close();
         if (k === 10) {
           trade(0, 1, 1);
-          if (g.r[1] !== 20000 - 20 * price[k][1] + 42) throw Error("trade");
+          if (g.r[1] !== 20000 - 3 * price[k][1] + 42) throw Error("trade");
           $("modal").close();
           g.r = [149, 0, 0, 5];
           trade(0, 1, 1, 20);
@@ -120,7 +148,7 @@ const { chromium } = require("playwright-core"),
       ),
     );
     console.log(
-      "PASS x20 upgrade fees, affordability, separate farm income, save, all 20 upgrade panels and ledger",
+      "PASS doubling upgrade costs, affordability, separate farm income, save, all 20 upgrade panels and ledger",
     );
   } finally {
     await b.close();

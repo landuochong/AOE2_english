@@ -26,6 +26,7 @@ function initResources() {
     reserves: [200, 200, 100],
     next: g.time + 30,
   };
+  if (g.standard) g.autoLabor.reserves[3] ??= 200;
   // Settle legacy raw materials once. No automatic job survives migration.
   for (const i of [0, 1]) {
     const store = g.resources[i];
@@ -38,7 +39,7 @@ function initResources() {
   delete g.millTrips;
   while (g.resources[0].ready.length < grove.length)
     g.resources[0].ready.push(0);
-  // null marks a depleted, non-renewable node. Preserve living trees and
+  // null marks a depleted node until the next natural recovery. Preserve living trees and
   // deer from timed saves, including any that had already returned.
   for (const i of [0, 2]) {
     const stock = g.resources[i];
@@ -67,9 +68,9 @@ function available(i, excludeJob = false) {
   const reserved =
     excludeJob && g.job?.i === i && !g.job.harvested ? g.job.node : -1;
   const claimed =
-    i < 2 && excludeJob
+    i < 3 && excludeJob
       ? new Set(
-          g.workers
+          fieldWorkers()
             .filter(
               (trip) => trip.i === i && trip.node != null && !trip.harvested,
             )
@@ -78,7 +79,7 @@ function available(i, excludeJob = false) {
       : null;
   const nodes = [];
   g.resources[i].ready.forEach((time, k) => {
-    if (i === 0 && recipe && (g.options.fog || g.map === 8)) {
+    if (i === 0 && (fogEnabled() || g.map === 8)) {
       const [x, y] = treePosition(k);
       if (seaLocked(x) || !explored(x, y)) return;
     }
@@ -108,6 +109,7 @@ function harvest(j) {
   const recovery = deposits[j.i].recovery;
   g.resources[j.i].ready[j.node] = recovery ? g.time + recovery : null;
   if (j.i === 0) g.resources[0].stumps[j.node] = g.time;
+  if (j.i === 2) g.nature.huntedAt["deer" + j.node] = g.time;
   j.harvested = true;
 }
 function drawGrove() {
@@ -123,6 +125,8 @@ function drawGrove() {
     ry = innerHeight / 2 / S + 175;
   const ox = cx - sites[0].x,
     oy = cy - sites[0].y;
+  const tree = (k, paint) =>
+    scenery(treePosition(k)[1], () => at(sites[0].x, sites[0].y, 1, paint));
   for (const k of forestOrder) {
     if (
       cuts.has(k) ||
@@ -131,15 +135,34 @@ function drawGrove() {
     )
       continue;
     if (!isReady(0, k)) {
+      const start = g.nature.saplings[k];
+      if (start != null) {
+        const [x, y, key, size] = grove[k];
+        const growth = Math.min(1, (g.time - start) / saplingTime);
+        tree(k, () => sprite(key, x, y, size * (0.24 + 0.76 * growth)));
+        continue;
+      }
       const when = g.resources[0].stumps[k];
-      if (when != null && g.time - when < 35) drawTree(k);
+      if (when != null && g.time - when < 35) {
+        const [x, y] = treePosition(k);
+        const covered = (kind, u, v) =>
+          Math.abs(x - u) + 1.65 * Math.abs(y - v) <
+          (kind === 0 || kind === branch ? 135 : kind === 15 ? 84 : 64);
+        if (
+          !g.b.some((b) => covered(...b)) &&
+          !worksites().some((b) => covered(b.k, b.x, b.y))
+        )
+          tree(k, () => drawTree(k));
+      }
     } else {
       const [x, y, key, size] = grove[k];
-      oval(x, y - 6 * size, 14 * size, 4 * size, "#17200c44");
-      sprite(key, x, y, size);
+      tree(k, () => {
+        shadow(x + 4 * size, y - 4 * size, 24 * size, 8 * size, 0.54);
+        sprite(key, x, y, size);
+      });
     }
   }
-  for (const [node, elapsed] of cuts) drawTree(node, elapsed);
+  for (const [node, elapsed] of cuts) tree(node, () => drawTree(node, elapsed));
 }
 function drawTree(k, elapsed = 0) {
   const [x, y, key, size] = grove[k],

@@ -66,7 +66,7 @@ const { chromium } = require("playwright-core"),
         await p.click("#upgrade");
         const after = await p.evaluate(() => [g.r, g.rank, g.b[1][3], g.q]);
         assert.deepEqual(after.slice(1), [i + 1, 2, i === 0 ? 19 : 20]);
-        const costs = await p.evaluate((i) => upgrades[i].slice(1), i);
+        const costs = await p.evaluate((i) => upgradeCost([0, 0, 0, i]), i);
         assert.deepEqual(
           after[0].slice(0, 3),
           costs.map((c, j) => before[j] - c + (i === 1 ? [20, 15, 0][j] : 0)),

@@ -12,6 +12,10 @@ function patrolSprite(kind, x, y, angle, distance, size = 1) {
   if (!skin) return false;
   const im = picture("art/patrol/" + skin + ".png");
   if (!im.naturalWidth) return false;
+  if (typeof depthScene !== "undefined" && depthScene) {
+    person(x, y, () => patrolSprite(kind, x, y, angle, distance, size));
+    return true;
+  }
   const riding = kind === "rider" || kind === "cavalry";
   const width = (riding ? 104 : 77) * size;
   const stride = riding ? 52 : 31;

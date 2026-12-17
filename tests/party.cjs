@@ -106,6 +106,11 @@ const { chromium } = require("playwright-core"),
         [kind, joined],
       );
       await page.mouse.click(...xy);
+      await page.click(
+        joined
+          ? "#unitOrders button:has-text('归营')"
+          : "#unitOrders button:has-text('跟随游侠')",
+      );
     }
     await run(() => {
       startGather(1);

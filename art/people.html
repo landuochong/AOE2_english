@@ -92,7 +92,7 @@
     </button>
   </aside>
   <h2>河谷纪事 · 人物图鉴</h2>
-  <p>同一显示比例对比　 /　新版每帧 192 × 192　 /　八方向步行</p>
+  <p>村民的一天　 /　出发、作业与返程　 /　八方向动作</p>
   <main></main>
   <footer>
     模型改编自 Danimal 的 Flare NPCs　·　<a href="credits.html"
@@ -112,15 +112,24 @@
       await old.decode();
       const cards = [];
       for (const [title, desc, role, dir] of [
-        ["旧版农民", "32 × 42 放大参考", "old", 315],
-        ["新版农民", "草帽 · 赭色上衣", "farmer", 315],
-        ["伐木工", "肩扛木材", "porter", 315],
+        ["伐木工", "出发 · 林地", "logger", 315],
+        ["伐木工", "伐木", "forester", 315],
+        ["伐木工", "运回原木", "timber", 315],
+        ["采石工", "出发 · 石矿", "stonehand", 315],
+        ["采石工", "采石", "quarry", 315],
+        ["采石工", "运回石料", "stonehaul", 315],
+        ["采金工", "出发 · 金矿", "goldhand", 315],
+        ["采金工", "采金", "prospect", 315],
+        ["采金工", "运回金矿石", "goldhaul", 315],
+        ["猎人", "出发 · 猎场", "hunter", 315],
+        ["猎人", "追踪兽群", "tracking", 315],
+        ["猎人", "运回肉食", "meathaul", 315],
+        ["农民", "草帽 · 赭色上衣", "farmer", 315],
+        ["渔夫", "农民装 · 垂钓", "farmer", 0],
+        ["营造师", "施工", "worker", 315],
         ["男村民", "蓝色短衫", "male", 315],
         ["女村民", "赤陶色长裙", "female", 225],
-        ["渔夫", "农民装 · 垂钓", "farmer", 0],
-        ["营造师", "施工 · 采矿", "worker", 315],
-        ["伐木工", "林间作业", "forester", 315],
-        ["猎人", "农民装 · 观察兽群", "farmer", 315],
+        ["旧版农民", "32 × 42 放大参考", "old", 315],
       ]) {
         const el = document.createElement("article");
         el.innerHTML =
@@ -153,7 +162,7 @@
               ? 0
               : dir +
                   turn +
-                  (title === "猎人" ? [0, 45, 90, 45][Math.floor(t) % 4] : 0),
+                  (role === "tracking" ? [0, 45, 90, 45][Math.floor(t) % 4] : 0),
             idle ? null : t * 1.2,
             186,
           );

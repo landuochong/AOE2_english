@@ -85,35 +85,59 @@ function trailTile(x, y) {
 function forestRoute(k, x, y) {
   return landRoute(...treePosition(k), x, y);
 }
+// Routes are immutable. Share recurring door-to-site journeys between workers.
+// The terrain, bridges and ferry links are fixed until changeLandscape().
+const landRoutes = new Map();
 function landRoute(tx, ty, x, y, exactStart = false) {
+  const id = [tx, ty, x, y, exactStart].join(",");
+  let result = landRoutes.get(id);
+  if (!result) {
+    result = findLandRoute(tx, ty, x, y, exactStart);
+    if (landRoutes.size >= 512)
+      landRoutes.delete(landRoutes.keys().next().value);
+    landRoutes.set(id, result);
+  }
+  return result;
+}
+const trailEdges = new WeakMap();
+function trailNeighbors(p) {
+  let edges = trailEdges.get(p);
+  if (edges) return edges;
+  const [u, v] = p;
+
+  const adjacent = [
+    [30, 15],
+    [30, -15],
+    [-30, 15],
+    [-30, -15],
+    [0, 30],
+    [0, -30],
+    [60, 0],
+    [-60, 0],
+  ];
+  const crossing = coastalMap() ? 360 : 340;
+  if (!coastalMap() && v === 411 && (u === 755 || u === 755 + crossing))
+    adjacent.push([u === 755 ? crossing : -crossing, 0]);
+  for (const [x1, y1, x2, y2] of [...footbridges, ...ferries]) {
+    const ax = x1;
+    if (u === ax && v === y1) adjacent.push([x2 - ax, y2 - y1]);
+    if (u === x2 && v === y2) adjacent.push([ax - x2, y1 - y2]);
+  }
+  edges = adjacent
+    .map(([a, b]) => trailGrid.get(u + a + "," + (v + b)))
+    .filter(Boolean);
+  trailEdges.set(p, edges);
+  return edges;
+}
+function findLandRoute(tx, ty, x, y, exactStart) {
   const from = trailTile(tx, ty),
     to = trailTile(x, y);
   const queue = [from],
     parent = new Map([[from, null]]);
   for (let i = 0; i < queue.length && !parent.has(to); i++) {
-    const p = queue[i],
-      [u, v] = p;
-    const adjacent = [
-      [30, 15],
-      [30, -15],
-      [-30, 15],
-      [-30, -15],
-      [0, 30],
-      [0, -30],
-      [60, 0],
-      [-60, 0],
-    ];
-    const crossing = coastalMap() ? 360 : 340;
-    if (!coastalMap() && v === 411 && (u === 755 || u === 755 + crossing))
-      adjacent.push([u === 755 ? crossing : -crossing, 0]);
-    for (const [x1, y1, x2, y2] of [...footbridges, ...ferries]) {
-      const ax = x1;
-      if (u === ax && v === y1) adjacent.push([x2 - ax, y2 - y1]);
-      if (u === x2 && v === y2) adjacent.push([ax - x2, y1 - y2]);
-    }
-    for (const [a, b] of adjacent) {
-      const next = trailGrid.get(u + a + "," + (v + b));
-      if (!next || parent.has(next)) continue;
+    const p = queue[i];
+    for (const next of trailNeighbors(p)) {
+      if (parent.has(next)) continue;
       if (
         !recipe &&
         Math.abs(next[0] - 575) < 95 &&
@@ -154,7 +178,8 @@ function landRoute(tx, ty, x, y, exactStart = false) {
 function focusTree() {
   if (combatParty()) return;
   if (g.job?.i === 0 && !g.job.harvested) return g.job.node;
-  if (!pointer || mode || drag || g.job || move || siege || g.build) return;
+  if (!pointer || mode || drag || g.job || move || siege || heroBuilding())
+    return;
   return treeAt(
     cx + (pointer[0] - innerWidth / 2) / S,
     cy + (pointer[1] - innerHeight / 2) / S,

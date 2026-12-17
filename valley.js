@@ -30,11 +30,17 @@ const plans = [
     40,
     "新分城从 1 级独立发展，人口上限 +8，接收所有物资",
   ],
+  ["器械工坊", 95, 45, 60, 34, "制造投石车与攻城车，每类可驻放一辆"],
+  ["修道院", 80, 40, 50, 32, "研究草药学，缩短村民招募时间"],
+  ["前哨", 25, 0, 10, 12, "观察周边地形，研究瞭望术"],
+  ["木栅栏", 12, 0, 0, 7, "低成本外围防御，三段提供 1 点守备"],
+  ["奇观", 550, 300, 450, 110, "建成后守候 180 秒，取得本局胜利"],
+  ["金矿", 45, 15, 5, 20, "派村民采金，送回主城或城堡"],
 ];
 const names = plans.map((p) => p[0]),
   price = plans.map((p) => p.slice(1, 4)),
   duration = plans.map((p) => p[4]);
-const count = (k) => g.b.filter((b) => b[0] === k).length;
+const count = (k) => g.b.filter((b) => b[0] === k && !offline(b)).length;
 const animals = {
   deer: "鹿",
   fish: "鱼",
@@ -64,9 +70,7 @@ function centerShape(n, rank) {
   return { im, width, height, bottom: width * 0.19 };
 }
 const estatePath = (n, k) =>
-  k === branch
-    ? centerPath(n, 0)
-    : "art/estates/" + n + "-" + k + ".png";
+  k === branch ? centerPath(n, 0) : "art/estates/" + n + "-" + k + ".png";
 const pictures = new Map();
 function picture(path) {
   if (!pictures.has(path)) {
@@ -80,11 +84,13 @@ const faunaPath = (kind) => "art/fauna/" + kind + ".png";
 const buildingSize = (k) =>
   k === 0 || k === branch
     ? 260
-    : k === 15
-      ? 209
-      : [5, 6, 16].includes(k)
-        ? 177
-        : 146;
+    : k === 26
+      ? 236
+      : k === 15
+        ? 209
+        : [5, 6, 16, 23, 24].includes(k)
+          ? 177
+          : 146;
 function estate(k, x, y, t, n = g.n, rank = 0) {
   if (k === branch) {
     const { im, width, height, bottom } = centerShape(n, rank);
@@ -94,6 +100,8 @@ function estate(k, x, y, t, n = g.n, rank = 0) {
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = "high";
     c.drawImage(im, x - width / 2, y + bottom - height, width, height);
+    if (typeof coverImage === "function")
+      coverImage(im, x - width / 2, y + bottom - height, width, height, y);
     c.restore();
     return;
   }
@@ -105,6 +113,8 @@ function estate(k, x, y, t, n = g.n, rank = 0) {
   c.imageSmoothingEnabled = true;
   c.imageSmoothingQuality = "high";
   c.drawImage(im, x - size / 2, y - size * 0.73, size, size);
+  if (typeof coverImage === "function" && k !== 2)
+    coverImage(im, x - size / 2, y - size * 0.73, size, size, y);
   c.restore();
   if (k === 6)
     at(x - size * 0.069, y - size * 0.215, 1, () => {
@@ -217,7 +227,9 @@ function occupants(k, x, y, t) {
 }
 function addImprove(b) {
   const el = document.createElement("button");
-  el.textContent = buildingTitle(b) + " · " + tier(b) + " 级 · 查看升级";
+  el.textContent = g.standard
+    ? buildingTitle(b) + " · 管理与研究"
+    : buildingTitle(b) + " · " + tier(b) + " 级 · 查看升级";
   el.onclick = () => improvement(b);
   $("modal").lastElementChild.before(el);
 }
@@ -226,7 +238,7 @@ function tradeYield(amount, percent) {
   return Math.floor((amount * percent) / 100);
 }
 function marketRate(level) {
-  return 70 + 5 * level;
+  return 70 + 5 * level + (knows("caravans") ? 10 : 0);
 }
 function lotPicker(amount, onSelect) {
   const row = document.createElement("div");
@@ -241,26 +253,41 @@ function lotPicker(amount, onSelect) {
   }
   $("modal").querySelector("p").after(row);
 }
-function market(b = g.b.find((b) => b[0] === 10), amount = tradeLots[0]) {
+function market(
+  b = g.b.find((b) => b[0] === 10 && !offline(b)),
+  amount = tradeLots[0],
+) {
+  if (offline(b)) return ruinedPanel(b);
   if (!b) return;
-  const id = g.b.indexOf(b);
+  const id = g.b.indexOf(b),
+    goods = resourcesForMatch();
   const received = tradeYield(amount, marketRate(tier(b)));
   $("modal").innerHTML =
-    "<b>市场 · 物资交换</b><p>" +
-    goods.map((s, i) => s + " " + g.r[i]).join("　") +
+    "<b>市场 · 物资交换</b>" +
+    repairPanel(b) +
+    "<p>" +
+    goods.map((s, i) => s + " " + resourceStock(i)).join("　") +
     "</p>" +
+    (normalMode() && neighbors.length
+      ? '<button class="gold" id="tradeLink">邻邦商路 · ' +
+        (b[4]?.trip
+          ? b[4].trip.name + "国 · " + tradeStatus(b[4].trip)
+          : "持续赚取黄金") +
+        "</button>"
+      : "") +
     goods
       .map((s, i) =>
         goods
           .map((v, j) =>
             i === j
               ? ""
-              : `<button data-exchange="${i}-${j}" ${g.r[i] < amount ? "disabled" : ""} onclick="trade(${i},${j},${id},${amount})">${amount} ${s} → ${received} ${v}</button>`,
+              : `<button data-exchange="${i}-${j}" ${resourceStock(i) < amount ? "disabled" : ""} onclick="trade(${i},${j},${id},${amount})">${amount} ${s} → ${received} ${v}</button>`,
           )
           .join(""),
       )
       .join("") +
     '<button onclick="modal.close()">返回</button>';
+  if ($("tradeLink")) $("tradeLink").onclick = () => routesPanel(b);
   lotPicker(amount, (n) => market(b, n));
   addImprove(b);
   if (!$("modal").open) $("modal").showModal();
@@ -268,17 +295,19 @@ function market(b = g.b.find((b) => b[0] === 10), amount = tradeLots[0]) {
 function trade(
   i,
   j,
-  id = g.b.findIndex((b) => b[0] === 10),
+  id = g.b.findIndex((b) => b[0] === 10 && !offline(b)),
   amount = tradeLots[0],
 ) {
-  const b = g.b[id];
+  const b = g.b[id],
+    goods = resourcesForMatch();
   if (
     b?.[0] !== 10 ||
+    offline(b) ||
     !tradeLots.includes(amount) ||
     i === j ||
     !goods[i] ||
     !goods[j] ||
-    g.r[i] < amount
+    resourceStock(i) < amount
   )
     return;
   changeStock("交易付出", i, -amount);
@@ -293,15 +322,21 @@ function trade(
   market(b, amount);
 }
 function catalogue() {
-  const groups = [
-    ["村庄与生产", [branch, 1, 2, 3, 4, 6, 10, 11, 12, 19, 20]],
-    ["守卫与交通", [5, 7, 8, 9, 13, 14, 15]],
-    ["公共设施", [17, 18]],
-  ];
+  const groups = g.standard
+    ? ages.map((a, i) => [a, ageBuildings[i]])
+    : [
+        ["村庄与生产", [branch, 1, 2, 3, 4, 6, 10, 11, 12, 19, 20]],
+        ["守卫与交通", [5, 7, 8, 9, 13, 14, 15]],
+        ["公共设施", [17, 18]],
+      ];
   $("modal").innerHTML =
     '<article id="plans"><header><b>' +
     N()[0] +
-    ' · 建造目录</b><button onclick="modal.close()">关闭</button></header><small>费用依次为木材、粮食、石料　·　每轮为 5 秒</small>' +
+    ' · 建造目录</b><button onclick="modal.close()">关闭</button></header><small>' +
+    (g.standard
+      ? "按时代解锁，村民负责施工。灰色项目下方列出开放条件。"
+      : "费用依次为木材、粮食、石料　·　每轮为 5 秒") +
+    "</small>" +
     groups
       .map(
         ([title, ids]) =>
@@ -312,7 +347,7 @@ function catalogue() {
             .map(
               (k) =>
                 "<button " +
-                (k === 20 && count(20) ? "disabled" : "") +
+                (buildingLock(k) || (k === 20 && count(20)) ? "disabled" : "") +
                 ' onclick="modal.close();mode=0;select(' +
                 k +
                 ')"><img src="' +
@@ -320,9 +355,11 @@ function catalogue() {
                 '"><strong>' +
                 names[k] +
                 "</strong>　" +
-                price[k].join(" / ") +
+                (g.standard
+                  ? costText(standardCost(k))
+                  : price[k].join(" / ")) +
                 "<small>" +
-                plans[k][5] +
+                (buildingLock(k) || planText(k)) +
                 "</small></button>",
             )
             .join("") +

@@ -261,12 +261,67 @@ def design(k):
   if k==20:
    for j in range(6):box(1.96,-2+j*.36,.11,2.4,.34,.14,light)
    for i in [1.15,2.84]:box(i,-2,0,.16,.16,.72,timber)
+ elif k==22:
+  home(-.45,.96,0,4.1,2.02,2.12)
+  for x in [-1.94,1.85]:
+   box(x,-1.3,0,.18,.18,2.52,timber)
+   beam((x,-1.3,1.65),(x*.64,-1.3,2.44),.075,light)
+  box(0,-1.3,2.42,4.6,.25,.19,trim)
+  for z in [.35,.64,.93]:beam((-1.55,-.62,z),(1.34,-.62,z),.16,light)
+  for x in [-.95,1.23]:
+   for i in range(12):
+    def rim(t):return (x+.62*cos(t*pi/6),-1.66,.67+.62*sin(t*pi/6))
+    beam(rim(i),rim(i+1),.085,timber)
+    beam((x,-1.66,.67),rim(i),.04,light)
+   beam((x,-1.8,.67),(x,-1.56,.67),.13,gold)
+ elif k==23:
+  home(-.62,.6,0,3.22,2.4,2.2)
+  tower(1.18,.24,0,2.26)
+  for i in range(4):box(-.63,-1.86+i*.28,0,2,.3,.12*(i+1),cream)
+  for x in [-2.22,.98]:
+   box(x,-1.42,0,.28,.28,1.48,stone)
+   ball(x,-1.42,1.66,.22,.22,.3,gold)
+ elif k==24:
+  for x in [-.94,.94]:
+   for y in [-.84,.84]:
+    box(x,y,0,.21,.21,3.8,timber)
+    beam((x,y,0),(-x,y,2.73),.08,light)
+    beam((x,y,0),(x,-y,2.73),.08,light)
+  box(0,0,2.7,2.64,2.34,.2,trim)
+  fence(-1.5,-1.8,2)
+  roof(0,0,3.76,2.48,2.17)
+  for i in range(11):box(0,-1.82+.08*i,i*.26,.9,.15,.09,light)
+  for x in [-.44,.44]:beam((x,-1.82,0),(x,-.96,2.84),.063,timber)
+ elif k==25:
+  for i in range(18):
+   x=-2.64+i*.31;h=1.88+random.random()*.18
+   beam((x,0,0),(x,0,h),.167,random.choice([light,timber,'90552c']))
+   beam((x,0,h),(x,0,h+.34),.169,'dfb776',.01)
+  for h in [.42,1.53]:box(0,-.19,h,5.6,.14,.18,timber)
+  for x in [-2,0,2]:beam((x,-.96,0),(x,-.22,1.48),.12,light)
+ elif k==26:
+  for i in range(4):box(0,0,i*.22,5.6-i*.28,4.4-i*.22,.22,cream if i%2 else stone)
+  for i in range(3):
+   w=4.12-i*.92;z=.88+i*1.78
+   home(0,0,z,w,w*.7,1.18,i==0)
+   for x in [-1,1]:beam((x*w*.45,0,z+1.16),(x*w*.45,0,z+1.71),.12,gold,.035)
+  beam((0,0,5.5),(0,0,6.85),.21,gold,.03)
+  ball(0,0,6.46,.23,.23,.25,gold)
+ elif k==27:
+  home(-.55,.96,0,3.4,1.93,1.84)
+  for x in [-.86,.86]:box(x,-.65,0,.25,.29,1.7,timber)
+  box(0,-.65,1.65,2.36,.35,.25,light)
+  box(0,-.55,0,1.55,.1,1.64,dark)
+  for x in [-.53,.53]:box(x,-1.27,.1,.1,1.86,.1,light)
+  for i in range(32):
+   x=random.choice([-1.77,1.74])+random.uniform(-.57,.57)
+   ball(x,random.uniform(-1.75,-.55),.31,.43,.44,random.uniform(.36,1.12),random.choice([gold,'e4a332','755e48']),7)
 args=sys.argv[sys.argv.index('--')+1:]
 for nation in range(3):
  tiles,wall,trim=[(['314653','466470','405866'],'ecc583','a6301c'),(['4e5268','63697b','454956'],'e1bf85',timber),(['ab4326','cf6137','bd4825'],'ead2a6','974230')][nation]
- for k in (map(int,args) if args else range(21)):
+ for k in (map(int,args) if args else [*range(21), *range(22,28)]):
   random.seed(75+k)
-  scale=10.2 if k in [0,5,6,15,16] else 8.4
+  scale=12 if k==26 else 10.2 if k in [0,5,6,15,16,23,24] else 8.4
   transform=M.Translation(view@V((0,-scale*.23,0)))@M.Rotation(-pi/6,4,'Z')
   design(k)
   render('art/estates/%d-%d'%(nation,k),1024 if k in (0,15) else 512,scale)

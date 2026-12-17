@@ -30,7 +30,9 @@ function heroPath(x, y, origin = g) {
   return points;
 }
 function walkTo(x, y) {
-  if (paused || g.build || move || (siege && !combatParty()) || mode) return;
+  if (normalMode()) return;
+  if (paused || heroBuilding() || move || (siege && !combatParty()) || mode)
+    return;
   if (seaLocked(x)) return toast("先造渡船，再去外岛");
   if (!onLand(x, y)) return toast("请选择陆地，过河时会自动走桥");
   if (
@@ -124,7 +126,9 @@ function walkMarker() {
   c.restore();
 }
 function locateHero() {
-  const unit = g.build || (g.job?.x != null ? g.job : g);
+  clearChoice();
+  if (normalMode()) return home();
+  const unit = (heroBuilding() && g.build) || (g.job?.x != null ? g.job : g);
   cx = unit.x;
   cy = unit.y;
   if (mapFitted) z = 1;
@@ -133,6 +137,11 @@ function locateHero() {
 window.addEventListener("keydown", (e) => {
   if (!g || $("modal").open || $("start").open || e.repeat) return;
   if (e.key === "Escape") {
+    if (rallySource) {
+      rallySource = null;
+      return toast("已取消设置");
+    }
+    if (chosen.size) return clearChoice();
     scoutingOrder = false;
     if (g.job) return cancelGather();
     stopWalk();

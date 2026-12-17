@@ -51,29 +51,38 @@ function castlePanel(b) {
     "</div>"
   );
 }
-function stationParty(b) {
+function stationParty(b, selected = null) {
   if (
-    !hasPartyTroops() ||
+    (!selected && !hasPartyTroops()) ||
     b[0] !== 15 ||
+    offline(b) ||
     !g.b.includes(b) ||
     siege ||
     move ||
-    g.build ||
+    heroBuilding() ||
     g.job ||
     paused
   )
     return;
-  const soldiers = g.party.filter((m) => troopKinds.includes(m.kind));
+  const soldiers =
+    selected ||
+    g.party.filter((m) => !m.independent && troopKinds.includes(m.kind));
   let paths;
   try {
     paths = soldiers.map((m) => heroPath(...entrance(b), m));
   } catch {
     return toast("有士兵无法抵达这座城堡");
   }
+  for (const m of soldiers) {
+    clearMarch(m);
+    delete m.responding;
+    delete m.detour;
+  }
   const castle = g.b.indexOf(b);
   g.garrison ??= [];
   soldiers.forEach((m, i) => g.garrison.push({ ...m, castle, path: paths[i] }));
-  g.party = g.party.filter((m) => !troopKinds.includes(m.kind));
+  g.party = (g.party || []).filter((m) => !soldiers.includes(m));
+  if (selected) clearChoice();
   partyChanged();
   toast(soldiers.length + " 名士兵前往城堡驻守");
 }
@@ -83,7 +92,10 @@ function recallParty(b) {
   g.garrison = g.garrison.filter((m) => !units.includes(m));
   for (const m of units) {
     delete m.castle;
-    delete m.path;
+    if (normalMode()) {
+      m.path = [];
+      m.independent = true;
+    } else delete m.path;
     (g.party ??= []).push(m);
   }
   partyChanged();
@@ -98,6 +110,7 @@ function tickGarrison(dt) {
 function drawGarrison() {
   for (const m of g.garrison || []) {
     if (!m.path?.length || aboard(m.x, m.y)) continue;
+    markLife(m.personId, m.x, m.y);
     patrolSprite(m.kind, m.x, m.y, m.angle, m.steps);
   }
 }
@@ -109,12 +122,53 @@ function canStore(b) {
   );
 }
 function buildingOrder(b) {
-  if (!b || move || siege || g.job || g.build || paused || mode) return;
+  if (!b || move || siege || g.job || heroBuilding() || paused || mode) return;
   if (b[0] === 15 && hasPartyTroops()) return "驻军";
   if (canStore(b)) return "入库";
 }
-function contextOrder(x, y) {
+function contextOrder(x, y, append = false) {
+  if (rallySource) return placeRally(x, y);
   if (siege) return battleOrder(x, y);
+  if (!mode && choosingDestination)
+    return commandChoice(choosingDestination, x, y, append);
+  const target = !mode && enemyTargetAt(x, y);
+  if (normalMode() && !mode && chosen.size && !target && !append) {
+    const b = buildingAt(x, y);
+    if (
+      b?.[0] === 23 &&
+      !offline(b) &&
+      (!damageOf(b) || !selectedBuilders().length)
+    )
+      return sendToCare(b);
+  }
+  if (
+    normalMode() &&
+    !mode &&
+    chosen.size &&
+    !target &&
+    chosenMembers().some((m) => m.kind === "villager")
+  ) {
+    const damaged = !append && damagedAt(x, y);
+    if (damaged) return startRepair(selectedBuilders(), damaged);
+    const site = !append && worksiteAt(x, y);
+    if (site) return helpSite(site);
+    const order = resourceAt(x, y);
+    if (order) return assignResource(order, append);
+  }
+  if (normalMode() && !mode && chosen.size && !target && !append) {
+    const castle = buildingAt(x, y);
+    if (castle?.[0] === 15 && !offline(castle)) {
+      const soldiers = chosenMembers().filter((m) =>
+        troopKinds.includes(m.kind),
+      );
+      if (soldiers.length) return stationParty(castle, soldiers);
+    }
+  }
+  if (!mode && chosen.size)
+    return target ? sendChoice(target) : commandChoice("move", x, y, append);
+  if (target) return orderTarget(target.id, append);
+  if (!mode && rivalNear(x, y, 135) && explored(g.rival.x, g.rival.y))
+    return borderReport();
   if (!mode && g.q === 8 && Math.hypot(x - M()[4], y - M()[5] + 22) < 65)
     return click(x, y);
   const b = buildingAt(x, y);
@@ -194,7 +248,7 @@ function engage(m, target) {
   m.walking = false;
   if ((m.nextStrike || 0) <= g.time && g.roadPatrol.hp[target.id] > 0) {
     m.nextStrike = g.time + 0.72;
-    g.roadPatrol.hp[target.id]--;
+    damageRider(g.roadPatrol, target.id);
     g.roadPatrol.flash = { x: target.x, y: target.y - 24, t: g.time };
     if (!g.roadPatrol.hp[target.id]) focusedEnemy();
   }
@@ -217,6 +271,7 @@ function orderHint() {
   const [px, py] = pointer,
     x = cx + (px - innerWidth / 2) / S,
     y = cy + (py - innerHeight / 2) / S;
+  const enemy = enemyTargetAt(x, y);
   let label;
   if (siege) {
     if (enemyAt(x, y))
@@ -228,8 +283,53 @@ function orderHint() {
     else if (atRoadPost(x, y)) label = "敌方据点 · 集中攻城";
     else if (combatParty() && onLand(x, y))
       label = g.roadFollow ? "移动主角 · 士兵跟随" : "移动主角 · 部队继续进攻";
-  } else if (g.q === 8 && Math.hypot(x - M()[4], y - M()[5] + 22) < 65)
+  } else if (choosingDestination)
+    label = marchLabels[choosingDestination] + " · 点选终点";
+  else if (g.q === 8 && Math.hypot(x - M()[4], y - M()[5] + 22) < 65)
     label = "敌方据点 · 夺回商路";
+  else if (enemy)
+    label =
+      enemy.name +
+      (enemy.remembered ? " · 上次所见" : " " + enemy.hp + "/" + enemy.max) +
+      " · 右键攻击 · Shift 追加";
+  else if (
+    normalMode() &&
+    chosen.size &&
+    damagedAt(x, y) &&
+    selectedBuilders().length
+  )
+    label = repairHint(x, y);
+  else if (
+    normalMode() &&
+    chosen.size &&
+    worksiteAt(x, y) &&
+    chosenMembers().some((m) => m.kind === "villager")
+  )
+    label = "右键协助施工";
+  else if (
+    normalMode() &&
+    chosen.size &&
+    resourceAt(x, y) &&
+    chosenMembers().some((m) => m.kind === "villager")
+  )
+    label = "右键采集 · Shift 追加一趟";
+  else if (
+    normalMode() &&
+    chosen.size &&
+    buildingAt(x, y)?.[0] === 15 &&
+    chosenMembers().some((m) => troopKinds.includes(m.kind))
+  )
+    label = "右键派士兵驻军";
+  else if (
+    normalMode() &&
+    chosen.size &&
+    buildingAt(x, y)?.[0] === 23 &&
+    !offline(buildingAt(x, y))
+  )
+    label = "右键送伤员休养 · 健康单位留在原地";
+  else if (chosen.size) label = "右键移动 · Shift 追加路线";
+  else if (rivalNear(x, y, 135) && explored(g.rival.x, g.rival.y))
+    label = "赤松国 · 点击查看边境";
   else if (explored(x, y) && !partyTargetAt(x, y)) {
     const b = buildingAt(x, y);
     if (b) {

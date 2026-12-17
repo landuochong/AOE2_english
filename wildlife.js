@@ -17,12 +17,55 @@ const huntTypes = {
   wolf: [15, 7, "追赶并拖慢过桥队伍"],
   bird: [5, 4, "受惊后起飞"],
 };
+// Keep roaming animals and their click/approach points clear of new rows of buildings.
+const wildlifeHomes = new WeakMap();
+function wildHome(id) {
+  const range = g.nature?.ranges[id];
+  const original = range ? [...gameAnimals[id]] : gameAnimals[id];
+  if (range) [original[1], original[2]] = range;
+  if (original[0] === "bird") return original;
+  let cache = wildlifeHomes.get(g.b);
+  if (cache?.count !== g.b.length) {
+    cache = { count: g.b.length, homes: new Map() };
+    wildlifeHomes.set(g.b, cache);
+  }
+  if (cache.homes.has(id)) return cache.homes.get(id);
+  const [, x, y] = original;
+  const clear = (u, v) =>
+    !g.b.some(
+      ([k, a, b]) =>
+        Math.abs(u - a) < plotSizes[k][0] + 52 &&
+        v > b - (k === 0 || k === 15 ? 150 : 95) &&
+        v < b + 58,
+    );
+  let home = original;
+  if (!clear(x, y)) {
+    let best = Infinity;
+    for (const [u, v] of trailGrid.values()) {
+      const d = (u - x) ** 2 + 2 * (v - y) ** 2;
+      if (
+        d >= best ||
+        seaLocked(u) ||
+        !onLand(u - 21, v - 7) ||
+        !onLand(u + 21, v + 7) ||
+        !clear(u, v)
+      )
+        continue;
+      best = d;
+      home = [...original];
+      home[1] = u;
+      home[2] = v;
+    }
+  }
+  cache.homes.set(id, home);
+  return home;
+}
 function wildIds() {
   return Object.keys(gameAnimals).filter(
     (id) =>
       !g.hunted[id] &&
       !seaLocked(gameAnimals[id][1]) &&
-      explored(gameAnimals[id][1], gameAnimals[id][2]),
+      explored(wildHome(id)[1], wildHome(id)[2]),
   );
 }
 function preyAmount(kind) {
@@ -56,7 +99,7 @@ function prepareHunt(j) {
 }
 function wolfPace() {
   if (g.hunted.eastWolf || g.q === 8 || count(7)) return 1;
-  const [, x, y] = gameAnimals.eastWolf;
+  const [, x, y] = wildHome("eastWolf");
   if (Math.hypot(g.x - x, g.y - y) > 105) return 1;
   if (!g.wolfWarning) {
     g.wolfWarning = true;
@@ -65,7 +108,7 @@ function wolfPace() {
   return 0.58;
 }
 function wildPose(id, t) {
-  const [kind, homeX, homeY, size] = gameAnimals[id];
+  const [kind, homeX, homeY, size] = wildHome(id);
   const bird = kind === "bird",
     rabbit = kind === "rabbit";
   const time = t + (homeX % 11);
@@ -124,7 +167,7 @@ function wildPose(id, t) {
 }
 function drawHunter(j, e) {
   if (j.harvested) {
-    villager(j.x, j.y, 315, null, "farmer", 1.4);
+    villager(j.x, j.y, 315, null, "hunter", 1.4, 13);
     return;
   }
   const p = e / huntTypes[j.prey][1];
@@ -140,7 +183,7 @@ function drawHunter(j, e) {
     y,
     facing(target.x - x, target.y - y),
     chase ? p * 83 : offset ? e * 29 : null,
-    "farmer",
+    "hunter",
     1.4,
   );
 }
@@ -164,7 +207,7 @@ function wildlife(t) {
     !combatParty() &&
     !mode &&
     !g.job &&
-    !g.build &&
+    !heroBuilding() &&
     !move &&
     !drag &&
     !siege
@@ -250,7 +293,7 @@ function showHunts() {
     })
     .join("");
   modal.innerHTML =
-    "<b>河谷猎场</b><p>点击地区派出猎人。每趟带回一只，猎物不会刷新。时间不含往返。医院可缩短遇袭后的休整时间。</p>" +
+    "<b>河谷猎场</b><p>点击地区派出猎人。每趟带回一只。猎物至少间隔 8 个游戏日才可能重新出现，每次只回归一只。时间不含往返。医院可缩短遇袭后的休整时间。</p>" +
     rows +
     '<button onclick="modal.close()">返回河谷</button>';
   for (const el of modal.querySelectorAll("[data-kind]"))
@@ -277,7 +320,14 @@ function pastureStock(key) {
   ));
 }
 function tickPastures() {
-  for (const herd of Object.values(g.pastures)) {
+  for (const [key, herd] of Object.entries(g.pastures)) {
+    if (
+      g.b.some(
+        (b) =>
+          b[0] === 19 && offline(b) && String(ranchKey(b[1], b[2])) === key,
+      )
+    )
+      continue;
     for (const [kind, group] of Object.entries(herd)) {
       if (group.due == null || group.due > g.time) continue;
       group.number++;
@@ -290,6 +340,7 @@ function tickPastures() {
 function openPasture(x, y) {
   const ranch = g.b.find(([k, u, v]) => k === 19 && u === x && v === y);
   if (!ranch) return;
+  if (offline(ranch)) return ruinedPanel(ranch);
   const key = ranchKey(x, y),
     herd = pastureStock(key);
   const modal = $("modal");
@@ -297,6 +348,7 @@ function openPasture(x, y) {
     "<b>牧场 · 粮食 " +
     g.r[1] +
     "</b><p>每种保留一对种畜，最多 6 只。投喂后繁殖一只，关闭面板后继续计时。多余的可出栏换取粮食。</p>" +
+    repairPanel(ranch) +
     workerPanel(ranch) +
     Object.entries(herd)
       .map(([kind, { number, due }]) => {

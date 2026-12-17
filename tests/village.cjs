@@ -103,10 +103,16 @@ const { chromium } = require("playwright-core"),
       }
     }
     assert.equal((await state()).laps, 1);
+    assert.ok(
+      await p.evaluate(
+        () => g.q === 10 && g.x === missions[9][4] && g.y === missions[9][5],
+      ),
+    );
+    await p.evaluate(() => home());
     await p.evaluate(() => {
-      g.r[0] = 2401;
-      g.r[1] = 2010;
-      g.r[2] = 1065;
+      g.r[0] = 120;
+      g.r[1] = 100;
+      g.r[2] = 50;
       rate = 1;
     });
     await p.mouse.click(615, 325);

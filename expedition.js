@@ -399,7 +399,7 @@ function paintGenerated() {
   surface.width = 0;
 }
 function explored(x, y) {
-  if (!g.options?.fog) return true;
+  if (!fogEnabled()) return true;
   return !!g.seen?.[Math.round(x / 60) + "," + Math.round(y / 60)];
 }
 function clearMist(a, x, y) {
@@ -410,8 +410,9 @@ function clearMist(a, x, y) {
   a.fillRect(x - 89, y - 89, 178, 178);
 }
 function prepareFog() {
+  resetSight();
   chart = null;
-  if (!g.options?.fog) return;
+  if (!fogEnabled()) return;
   g.seen ??= {};
   chart = document.createElement("canvas");
   chart.width = Math.ceil(land.width / 4);
@@ -431,24 +432,63 @@ function prepareFog() {
 function survey() {
   if (!chart) return;
   const a = chart.getContext("2d");
+  const sources = sightMask ? new Map() : null;
   function reveal(x, y, r) {
+    if (!sources) return uncover(x, y, r);
+    const key = Math.round(x / 60) + "," + Math.round(y / 60);
+    if ((sources.get(key) || 0) < r) sources.set(key, r);
+  }
+  function uncover(x, y, r) {
     const u = Math.round(x / 60),
       v = Math.round(y / 60);
     for (let i = -r; i <= r; i++)
       for (let j = -r; j <= r; j++) {
         if (i * i + j * j > r * r) continue;
         const key = u + i + "," + (v + j);
+        if (sources) sightCells.add(key);
         if (g.seen[key]) continue;
         g.seen[key] = 1;
         clearMist(a, (u + i) * 60, (v + j) * 60);
       }
   }
   for (const b of g.b)
-    reveal(b[1], b[2], b[0] === 0 ? 6 : b[0] === 5 ? towerSight(b) : 2);
+    if (!offline(b))
+      reveal(
+        b[1],
+        b[2],
+        b[0] === 0
+          ? 6
+          : b[0] === 5
+            ? towerSight(b)
+            : b[0] === 24
+              ? knows("scout")
+                ? 8
+                : 5
+              : 2,
+      );
+  for (const m of g.party || [])
+    if (m.independent)
+      reveal(m.x, m.y, normalMode() && m.kind === "rider" ? 4 : 2);
+  for (const m of deployedMembers())
+    reveal(m.x, m.y, normalMode() && m.kind === "rider" ? 4 : 2);
+  if (normalMode()) {
+    if (g.founding) reveal(...startingTown, 6);
+    for (const w of g.workers || []) reveal(w.x, w.y, 2);
+    for (const b of worksites()) reveal(b.x, b.y, 2);
+    for (const m of g.garrison || []) if (m.path?.length) reveal(m.x, m.y, 2);
+    for (const v of g.refuge || [])
+      if (!insideTown(v)) {
+        const pos = refugePosition(v);
+        reveal(pos.x, pos.y, 2);
+      }
+    if (sources) updateSight(sources, uncover);
+    return;
+  }
   const actor = g.job?.x != null ? g.job : g;
   reveal(actor.x, actor.y, g.scouting ? (hasTroop("rider") ? 9 : 7) : 4);
 }
 function fogLayer(a) {
+  paintSight(a);
   if (chart) a.drawImage(chart, world.left, world.top, land.width, land.height);
 }
 function nearby(x, y) {
@@ -500,11 +540,11 @@ function drawNeighbors() {
       }
   }
 }
-function tag(x, y, label) {
+function tag(x, y, label, color = "#142e29ee") {
   c.save();
   c.textAlign = "center";
   c.font = "bold 15px system-ui";
-  rect(x - 55, y - 18, 110, 25, "#142e29ee");
+  rect(x - 55, y - 18, 110, 25, color);
   c.fillStyle = "#f7da92";
   c.fillText(label, x, y);
   c.restore();
@@ -547,9 +587,9 @@ function lostSite(x, y) {
     ([a, b], i) => !g.relics?.[i] && Math.hypot(a - x, b - y) < 70,
   );
 }
-function collectRelic() {
+function collectRelic(actor = g) {
   if (g.founding) return;
-  const i = lostSite(g.x, g.y);
+  const i = lostSite(actor.x, actor.y);
   if (i < 0) return;
   g.relics ??= {};
   g.relics[i] = true;
@@ -602,6 +642,9 @@ function settle(x, y) {
   g.x = x;
   g.y = y + 60;
   g.founding = false;
+  if (g.standard) g.r[3] = 4;
+  initRival();
+  initGoldFields();
   g.walk = null;
   g.scouting = false;
   survey();
@@ -610,7 +653,8 @@ function settle(x, y) {
   save();
 }
 function exploreTo(x, y) {
-  if (paused || g.job || g.build || move || mode || siege) return;
+  if (normalMode()) return toast("选中单位后右键前往探索");
+  if (paused || g.job || heroBuilding() || move || mode || siege) return;
   if (!onLand(x, y)) {
     const [a, b] = trailTile(x, y);
     x = a;
@@ -629,10 +673,15 @@ function expeditionPanel() {
       "<em>◆ 游牧开局</em><h3>选择建城地点</h3><p>点击平地建立首座城镇中心。右键可先行探索。</p>";
     $("tools").innerHTML =
       '<button onclick="settle(...startingTown)">推荐地点建城</button><button onclick="scoutOrder()">派斥候</button>';
+    if (normalMode()) {
+      $("quest").querySelector("p").textContent =
+        "点击平地建立首座城镇中心，获得四名村民。";
+      $("tools").lastElementChild.remove();
+    }
     return;
   }
-  if (!mode && !g.build && !g.job && !move && !siege) {
-    if (g.options?.fog)
+  if (!mode && !heroBuilding() && !g.job && !move && !siege) {
+    if (g.options?.fog && !normalMode())
       $("tools").insertAdjacentHTML(
         "beforeend",
         '<button onclick="scoutOrder()">派斥候</button>',

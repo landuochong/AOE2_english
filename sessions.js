@@ -17,6 +17,7 @@ function changeLandscape(id, options = null) {
   ground.clear();
   trailGrid.clear();
   bridgePaths.clear();
+  landRoutes.clear();
   if (options) {
     generateLand(id, options);
     paintMap();
@@ -70,6 +71,7 @@ function saves() {
 function save() {
   if (!g || !activeSlot) return false;
   try {
+    syncPeople();
     g.savedAt = Date.now();
     const record = {
       ...g,
@@ -94,8 +96,24 @@ function resumeSlot(key) {
   }
   load(state.n, key, state);
 }
-function newGame(n, map, options = null) {
-  load(n, "valley-run-" + crypto.randomUUID(), null, map, options);
+function newGame(
+  n,
+  map,
+  options = null,
+  standard = false,
+  ranger = false,
+  classicFog = false,
+) {
+  load(
+    n,
+    "valley-run-" + crypto.randomUUID(),
+    null,
+    map,
+    options,
+    standard,
+    ranger,
+    classicFog,
+  );
 }
 function countries() {
   const modal = $("modal");
@@ -114,7 +132,23 @@ function countries() {
       : "") +
     "　·　第 " +
     (1 + Math.floor(g.time / 60)) +
-    ' 天</p><p>点空地行走，再点可改道。右键只移动，Esc 停步，空格定位主角。点击金色标记执行任务。</p><button id="saveNow" class="gold">保存进度</button><button id="exitRun">保存并退出本局</button><button onclick="modal.close()">继续游戏</button><p><a href="fieldguide.html" target="_blank">风物志</a>　<a href="centers.html" target="_blank">城镇图鉴</a>　<a href="art/credits.html" target="_blank">素材署名</a></p>';
+    ' 天</p><p>点空地行走，再点可改道。右键只移动，Esc 停步，空格定位游侠。点击金色标记执行任务。</p><p><label><input type="checkbox" id="englishHints"> 显示英语任务提示</label></p><p><label><input type="checkbox" id="autoBuild"> 第二章起托管任务建造和主城升级</label></p><p><label>背景音乐　<input type="range" min="0" max="100" id="musicVolume"></label></p><button id="saveNow" class="gold">保存进度</button><button id="exitRun">保存并退出本局</button><button onclick="modal.close()">继续游戏</button><p><a href="fieldguide.html" target="_blank">风物志</a>　<a href="centers.html" target="_blank">城镇图鉴</a>　<a href="art/credits.html" target="_blank">素材署名</a></p>';
+  if (normalMode()) {
+    modal.querySelector("p").innerHTML += " · 普通模式";
+    modal.querySelectorAll("p")[1].textContent =
+      "左键选人或拖框，右键移动、采集或进攻。空格定位主城。";
+    $("englishHints").closest("p").hidden = true;
+    $("autoBuild").closest("p").hidden = true;
+  }
+  riverMusic.settings($("musicVolume"));
+  $("englishHints").checked = !!g.english;
+  $("englishHints").onchange = (e) => {
+    g.english = e.target.checked;
+    save();
+    ui();
+  };
+  $("autoBuild").checked = g.autoBuild !== false;
+  $("autoBuild").onchange = (e) => setSteward(e.target.checked);
   $("saveNow").onclick = () => {
     $("saveNow").textContent = save()
       ? "已保存到本机"
@@ -134,6 +168,7 @@ function countries() {
   modal.showModal();
 }
 function lobby() {
+  riverMusic.exit();
   document.body.classList.add("lobby");
   const menu = $("start"),
     list = saves();
@@ -142,10 +177,12 @@ function lobby() {
     (list.length
       ? '<button id="continueRun" class="gold">继续上次游戏</button>'
       : "") +
-    '</header><div class="lobbyBody"><div><h3 class="mapLabel">真实海岸<small>Natural Earth · 地形改编</small></h3><div id="realMaps"></div><div id="maps"></div><div class="pickBiome"><select id="biome" aria-label="随机地图类型"><option value="">随机地图 · 10 种地貌</option></select><button id="reroll">⚄ 换个种子</button></div><canvas width="1130" height="324" id="preview"></canvas><p id="mapInfo"></p><h3>选择国家</h3><div id="nations"></div><button class="gold" id="newGame">开始新游戏</button><small>每局独立存档，新游戏保留旧进度。点空地移动，点资源采集。</small></div><aside><div id="config" hidden></div><h3>本机存档　' +
+    '</header><div class="lobbyBody"><div><h3 class="mapLabel">真实海岸<small>Natural Earth · 地形改编</small></h3><div id="realMaps"></div><div id="maps"></div><div class="pickBiome"><select id="biome" aria-label="随机地图类型"><option value="">随机地图 · 10 种地貌</option></select><button id="reroll">⚄ 换个种子</button></div><canvas width="1130" height="324" id="preview"></canvas><p id="mapInfo"></p><h3>选择国家</h3><div id="nations"></div></div><aside><h3>创建游戏</h3><div class="playStyle" role="radiogroup" aria-label="四时代玩法"><label><input type="radio" name="playStyle" id="normalMode" checked>普通模式<small>直接指挥村民与军队</small></label><label><input type="radio" name="playStyle" id="rangerMode">游侠模式<small>操控游侠，带领随行队伍</small></label></div><label id="classicVisibility"><input id="classicFog" type="checkbox"> 开启战争迷雾</label><div class="matchModes"><button class="gold" id="standardGame">开始普通模式 · 四时代</button><button id="newGame">剧情冒险 · 游侠</button></div><small>每局独立存档。剧情冒险固定使用游侠。</small><div id="config" hidden></div><h3>本机存档　' +
     list.length +
     '</h3><div id="slots"></div><p id="error"></p></aside></div>';
-  if (list.length) $("continueRun").onclick = () => resumeSlot(list[0].key);
+  if (list.length)
+    $("continueRun").onclick = () =>
+      resumeSlot((list.find((e) => !e.state.standard?.defeat) || list[0]).key);
   else
     $("slots").innerHTML =
       "<p>还没有存档。开局后自动保存，可从左上角的国家菜单保存退出。</p>";
@@ -162,7 +199,13 @@ function lobby() {
       "第 " +
       (1 + Math.floor(s.time / 60)) +
       " 天 · " +
-      stages[s.rank || 0] +
+      (s.standard
+        ? (s.standard.defeat
+            ? "战败 · "
+            : s.standard.normal
+              ? "普通 · "
+              : "游侠 · ") + ages[s.rank || 0]
+        : "剧情 · " + stages[s.rank || 0]) +
       " · 人口 " +
       s.r[3] +
       "\n" +
@@ -231,6 +274,7 @@ function lobby() {
   }
   function previewWorld() {
     $("config").hidden = map < 3;
+    $("classicVisibility").hidden = map >= 3 || $("rangerMode").checked;
     $("biome").value = map < 3 || map >= realStart ? "" : String(map);
     [...$("realMaps").children].forEach((button, i) =>
       button.setAttribute("aria-pressed", map === realStart + i),
@@ -292,6 +336,20 @@ function lobby() {
     previewWorld();
   });
   options("nations", nations, (i) => (choice = i));
+  menu.querySelector(".playStyle").onchange = () => {
+    $("classicVisibility").hidden = map >= 3 || $("rangerMode").checked;
+    $("standardGame").textContent = $("rangerMode").checked
+      ? "开始游侠模式 · 四时代"
+      : "开始普通模式 · 四时代";
+  };
+  $("standardGame").onclick = () =>
+    startStandard(
+      choice,
+      map,
+      settings(),
+      $("rangerMode").checked,
+      $("classicFog").checked,
+    );
   $("newGame").onclick = () => newGame(choice, map, settings());
   menu.showModal();
   menu.oncancel = (e) => e.preventDefault();

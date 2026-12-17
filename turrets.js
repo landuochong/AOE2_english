@@ -108,7 +108,10 @@ function turret(x, y, b) {
   const im = picture(towerStyle().path);
   if (!im.naturalWidth) return;
   shadow(x, y + 3, 46, 18, 0.58);
-  paintTower(c, im, b, x, y, towerScale(b));
+  const s = towerScale(b),
+    [u, v] = towerStyle().foot;
+  paintTower(c, im, b, x, y, s);
+  coverImage(im, x - u * s, y - v * s, im.width * s, im.height * s, y);
 }
 function towerPreview(b) {
   const canvas = $("towerCard"),
@@ -225,12 +228,17 @@ function ridersAt(route, time) {
     ];
   });
 }
+function damageRider(route, id) {
+  route.hp[id]--;
+  (route.lastHitAt ??= {})[id] = g.time;
+}
 function drawPatrol(route) {
   if (route?.flash)
     burst(route.flash.x, route.flash.y, g.time - route.flash.t, 12);
   for (const p of ridersAt(route, g.time)) {
     if (p.id === route.focus) oval(p.x, p.y, 26, 9, "#ff9c48af");
     drawRider("cavalry", p.x, p.y, p.dir, g.time, p.distance);
+    if (!showHitBar(route.lastHitAt?.[p.id])) continue;
     rect(p.x - 16, p.y - 65, 32, 5, "#2e1b17");
     rect(p.x - 15, p.y - 64, 10 * route.hp[p.id], 3, "#ff7251");
   }
@@ -299,7 +307,8 @@ function impact(shot, ball, time) {
   );
   ball.victims = victims.map((p) => p.id);
   const patrol = shot.demo ? shot.patrol : g.roadPatrol;
-  for (const p of victims) if (typeof p.id === "number") patrol.hp[p.id]--;
+  for (const p of victims)
+    if (typeof p.id === "number") damageRider(patrol, p.id);
   if (!victims.length) return;
   shot.hits++;
   if (shot.demo || !siege || g.q !== 8) return;
@@ -351,7 +360,7 @@ function advanceVolley(b, shot) {
 }
 function tickTurrets() {
   for (const b of g.b) {
-    if (!isTurret(b)) continue;
+    if (offline(b) || !isTurret(b)) continue;
     const battle = siege && g.q === 8;
     let shot = b[4]?.shot,
       start = g.time;
@@ -361,7 +370,7 @@ function tickTurrets() {
     }
     if (shot) {
       advanceVolley(b, shot);
-      if (g.time - shot.start < towerCycle) continue;
+      if (g.time + 1e-8 < shot.start + towerCycle) continue;
       start = shot.start + towerCycle;
       delete b[4].shot;
     }

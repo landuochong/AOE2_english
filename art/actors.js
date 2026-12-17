@@ -1,6 +1,6 @@
 // Rows follow the game's eight headings. Walking sheets start with an idle pose.
 const actors = {};
-const workRoles = ["worker", "forester"];
+const workRoles = ["worker", "forester", "quarry", "prospect", "tracking"];
 async function loadActors(root) {
   await Promise.all(
     [
@@ -13,6 +13,13 @@ async function loadActors(root) {
       "captain",
       "medic",
       "scout",
+      "stonehand",
+      "goldhand",
+      "hunter",
+      "timber",
+      "stonehaul",
+      "goldhaul",
+      "meathaul",
       ...workRoles,
     ].map(async (name) => {
       const img = new Image();

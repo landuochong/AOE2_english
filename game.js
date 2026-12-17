@@ -76,11 +76,20 @@ let g,
   drag,
   timer,
   move = null;
-const M = () =>
-    [4, 11].includes(g.q) && g.options
-      ? [...missions[g.q].slice(0, 4), g.b[0][1], g.b[0][2] + 46]
-      : (missions[g.q] ?? freePlay),
-  N = () => nations[g.n],
+function M() {
+  if (g.q === 10 && g.meeting)
+    return [
+      0,
+      "接应移民",
+      "医师",
+      "两名移民在探索点等候。点击金色标记或下方按钮接应他们。",
+      ...g.meeting,
+    ];
+  if ([4, 11].includes(g.q) && g.options)
+    return [...missions[g.q].slice(0, 4), g.b[0][1], g.b[0][2] + 46];
+  return missions[g.q] ?? freePlay;
+}
+const N = () => nations[g.n],
   cap = () =>
     g.founding
       ? 1
@@ -88,7 +97,16 @@ const M = () =>
           populationLimit,
           g.b.reduce((sum, b) => sum + housing(b), 0),
         );
-function load(n, key, state, map = 0, options = null) {
+function load(
+  n,
+  key,
+  state,
+  map = 0,
+  options = null,
+  standard = false,
+  ranger = false,
+  classicFog = false,
+) {
   if (!key) {
     const last = saves().find((entry) => entry.state.n === n);
     if (last) return resumeSlot(last.key);
@@ -98,6 +116,7 @@ function load(n, key, state, map = 0, options = null) {
   document.body.classList.remove("lobby");
   if (!g) rate = 1;
   activeSlot = key;
+  riverMusic.enter();
   g = state;
   if (!g)
     g = {
@@ -115,14 +134,29 @@ function load(n, key, state, map = 0, options = null) {
       x: 573,
       y: 412,
     };
+  if (!state && standard) {
+    g.standard = { gold: 50, done: {}, normal: !ranger };
+    if (!options && !ranger && classicFog) g.standard.fog = true;
+    g.r = [240, 160, 80, g.founding ? 1 : 4];
+    g.q = missions.length;
+    g.opening = false;
+    g.autoBuild = false;
+    g.campaignVersion = 2;
+  }
+  document.body.classList.toggle("normalGame", normalMode());
+  $("hero").textContent = normalMode() ? "主城" : "游侠";
+  $("hero").title = normalMode() ? "定位主城（空格）" : "定位游侠（空格）";
   g.map ??= 0;
   changeLandscape(g.map, g.options);
+  if (!g.options) neighbors = []; // Fixed maps share cached terrain, not trade posts.
   if (!state && coastalMap()) {
     const [x, y] = startingTown;
     g.x = x;
     g.y = y + 60;
     if (!g.founding) g.b = [[0, x, y]];
   }
+  rallySource = null;
+  resetMiniMap();
   scoutingOrder = false;
   prepareFog();
   // Earlier versions reset q to zero after every ten objectives.
@@ -136,10 +170,33 @@ function load(n, key, state, map = 0, options = null) {
   // Existing towns shared a rank before levels became local.
   for (const town of g.b) if (town[0] === 0) town[3] ??= g.rank || 0;
   g.rank = g.b[0]?.[3] ?? 0;
+  // Recover only untouched saves left at the old forced return coordinate.
+  if (
+    g.q === 10 &&
+    !g.meeting &&
+    !g.roamed &&
+    !g.walk &&
+    !g.job &&
+    !heroBuilding() &&
+    !g.returning &&
+    !g.journey &&
+    g.x === g.b[0]?.[1] - 2 &&
+    g.y === g.b[0]?.[2] + 60
+  ) {
+    g.meeting = missions[9].slice(4);
+    [g.x, g.y] = g.meeting;
+    g.roamed = true;
+    g.view = [g.x, g.y, g.view?.[2] ?? 1];
+  }
   if (!g.opening) creditExisting();
   g.hunted ??= {};
   g.pastures ??= {};
+  initNature();
   initResources();
+  assignBuilder();
+  initRival();
+  initGoldFields();
+  initTradePost();
   if (state) scheduleLabor(true);
   suggestion = null;
   toast("");
@@ -157,6 +214,8 @@ function load(n, key, state, map = 0, options = null) {
   $("play").textContent = "Ⅱ";
   $("speed").textContent = rate + "×";
   pointer = null;
+  clearChoice();
+  requestedBuilders = [];
   drag = null;
   contacts.clear();
   pinch = null;
@@ -170,6 +229,7 @@ function load(n, key, state, map = 0, options = null) {
     ui();
     save();
   }
+  if (g.standard?.defeat) showDefeat();
 }
 function toast(s) {
   $("toast").textContent = s;
@@ -254,19 +314,27 @@ new ResizeObserver(() => {
   );
 }).observe($("tools"));
 // Population is a national threshold. Only the three materials are spent.
-const upgrades = [
-  [3, 120, 100, 50],
-  [5, 300, 220, 150],
-  [8, 480, 360, 240],
-  [12, 720, 540, 360],
-  [16, 1000, 800, 550],
-].map(([pop, ...cost]) => [pop, ...cost.map((v) => v * 20)]);
-function council(town = g.b[0]) {
-  const rank = town[3] ?? 0,
-    next = upgrades[rank],
+const townPopulation = [3, 5, 8, 12, 16];
+function upgradeTown(town) {
+  const rank = tier(town) - 1,
+    cost = upgradeCost(town),
     title = townName(town);
-  const need = next?.[0],
-    cost = next?.slice(1);
+  cost.forEach((v, i) => changeStock("城镇升级", i, -v));
+  town[3] = rank + 1;
+  g.rank = g.b[0][3];
+  $("modal").close();
+  if (g.q === 19 && g.rank >= 2) return finish();
+  save();
+  ui();
+  toast(title + "已升至 " + (rank + 2) + " 级 · " + stages[rank + 1]);
+}
+function council(town = g.b[0]) {
+  if (g.standard) return standardCouncil(town);
+  const rank = town[3] ?? 0,
+    need = townPopulation[rank],
+    next = need != null,
+    title = townName(town);
+  const cost = next ? upgradeCost(town) : [];
   const missing = next && (g.r[3] < need || cost.some((v, i) => v > g.r[i]));
   const preview = (i) =>
     '<div><img src="' +
@@ -291,7 +359,7 @@ function council(town = g.b[0]) {
      : "<h3>已达到最高等级 · 帝国</h3>"
  }
  <button id="recruit" ${g.opening || !roomLeft() || g.r[1] < 50 ? "disabled" : ""}>${g.opening ? "完成序章后可招募村民" : !roomLeft() ? (cap() >= populationLimit ? "已达全国人口上限" : "名额已满，建民居扩容") : g.r[1] < 50 ? "招募村民还缺 " + (50 - g.r[1]) + " 粮食" : "招募 1 名村民 · 50 粮食"}</button>
- <small>各城独立升级，共享人口和物资。城镇中心与城堡接收所有物资。</small>
+ <small>各城独立升级，升级物资逐级翻倍。人口只作门槛，不会扣除。城镇中心与城堡接收所有物资。</small>
  <button onclick="modal.close()">返回</button></article>`;
   bindLaborSettings();
   $("recruit").onclick = () => {
@@ -311,14 +379,7 @@ function council(town = g.b[0]) {
         cost.some((v, i) => v > g.r[i])
       )
         return;
-      cost.forEach((v, i) => changeStock("城镇升级", i, -v));
-      town[3] = rank + 1;
-      g.rank = g.b[0][3];
-      $("modal").close();
-      if (g.q === 19 && g.rank >= 2) return finish();
-      save();
-      ui();
-      toast(title + "已升至 " + (rank + 2) + " 级 · " + stages[rank + 1]);
+      upgradeTown(town);
     };
   if (!$("modal").open) $("modal").showModal();
 }
@@ -327,25 +388,35 @@ function stock() {
   $("stock").innerHTML = g.r
     .map(
       (v, i) =>
-        `<div title="${["木材", "粮食", "石料", "人口"][i]}">${icon(i)}${i === 3 ? v + reservedBeds() : v}${i === 3 ? "/" + cap() : "<small title='城镇与学院每 5 秒补给'>+" + a[i] + "</small>"}</div>`,
+        `<div title="${["木材", "粮食", "石料", "人口"][i]}">${icon(i)}${i === 3 ? v + reservedBeds() : v}${i === 3 ? "/" + cap() : g.standard ? "" : "<small title='城镇与学院每 5 秒补给'>+" + a[i] + "</small>"}</div>`,
     )
     .join("");
   $("stock").lastElementChild.title = populationInfo();
+  if (g.standard) {
+    $("stock").lastElementChild.insertAdjacentHTML(
+      "beforebegin",
+      `<div id="goldStock" title="黄金 · 点击查看收支"><span>黄金</span> ${g.standard.gold}</div>`,
+    );
+  }
   $("day").textContent = "☀ 第 " + (1 + Math.floor(g.time / 60)) + " 天";
 }
 function ui() {
+  syncPeople();
   stock();
+  updateBorder();
   $("shield").style.background = N()[1];
   $("nameplate").textContent = N()[0];
   $("level").textContent = g.founding
     ? "游牧 · 选择建城地点"
-    : "主城 " + stages[g.rank || 0] + " · " + N()[2];
+    : g.standard
+      ? ages[g.rank] + " · " + N()[2]
+      : "主城 " + stages[g.rank || 0] + " · " + N()[2];
   let [k, title, role, desc] = M();
   const complete = g.q >= missions.length;
   $("quest").innerHTML =
     complete && !mode
       ? ""
-      : `<em>◆ ${complete ? "河谷纪事" : "第 " + (g.laps + 1) + " 章　" + ((g.q % 10) + 1) + " / 10"}　 ·　${role}</em><h3>${complete ? names[mode] + "选址" : title}</h3><p>${mode ? "点击" + (mode === 20 ? "捕鱼点扩建" : "空地建造") + names[mode] + "，点下方按钮可取消。" : desc}</p><small>${mode ? price[mode].map((v, i) => v + [" 木材", " 粮食", " 石料"][i]).join(" · ") : "奖励　木材 +20　粮食 +15"}</small><button class="gold" onclick="action()">${move ? "行进中…" : mode ? "取消选址" : k ? "建造" + names[k] : (specialActions[g.q]?.[0] ?? "定位任务目标")}</button>`;
+      : `<em>◆ ${complete ? "河谷纪事" : "第 " + (g.laps + 1) + " 章　" + ((g.q % 10) + 1) + " / 10"}　 ·　${role}</em><h3>${complete ? names[mode] + "选址" : title}</h3><p>${mode ? "点击" + (mode === 20 ? "捕鱼点扩建" : "空地建造") + names[mode] + (mode === 20 ? "。" : "，靠近建筑可贴边对齐。") : desc}</p><small>${mode ? (g.standard ? costText(standardCost(mode)) : price[mode].map((v, i) => v + [" 木材", " 粮食", " 石料"][i]).join(" · ")) : "奖励　木材 +20　粮食 +15"}</small><button class="gold" onclick="action()">${move ? "行进中…" : mode ? "取消选址" : k ? "建造" + names[k] : (specialActions[g.q]?.[0] ?? "定位任务目标")}</button>`;
   $("tools").innerHTML =
     names
       .slice(1, 6)
@@ -357,6 +428,24 @@ function ui() {
     '<button onclick="catalogue()"><img class="art-icon" src="' +
     estatePath(g.n, 15) +
     '">更多</button>';
+  if (g.q === 10 && g.meeting && !mode && !move) {
+    const meet = $("quest").querySelector("button.gold");
+    meet.textContent = "接应移民";
+    meet.onclick = () => {
+      if (
+        g.q !== 10 ||
+        !g.meeting ||
+        move ||
+        g.job ||
+        heroBuilding() ||
+        siege ||
+        mode
+      )
+        return;
+      if (paused) return toast("请先恢复时间");
+      goToMission(...g.meeting);
+    };
+  }
   if (mode && mode !== 20)
     $("quest").insertAdjacentHTML(
       "beforeend",
@@ -364,15 +453,18 @@ function ui() {
         ? '<div class="banks"><button id="locateLot" onclick="findLot(4)">主城附近找地</button><button onclick="findLot(5)">当前区域找地</button></div>'
         : '<div class="banks"><button id="locateLot" onclick="findLot(false)">河西找地</button><button id="eastLot" onclick="findLot(true)">河东找地</button></div><div class="banks"><button id="westEdge" onclick="findLot(2)">西境找地</button><button id="eastEdge" onclick="findLot(3)">东境找地</button></div>',
     );
+  if (g.standard && !mode && !g.founding) standardPanel();
+  $("worksite").replaceChildren();
   if (g.build) buildPanel();
-  else gatheringPanel();
+  if (!heroBuilding()) gatheringPanel();
   expeditionPanel();
+  storyHints();
   if (siege && g.q === 8 && combatParty()) {
     $("quest").innerHTML =
       `<em>◆ 夺回商路 · 交战中</em><h3>${g.roadFollow ? "士兵跟随" : hasPartyTroops() ? "部队独立进攻" : "车辆攻城"}</h3><p>点空地移动主角。${hasPartyTroops() ? "点敌骑迎战，点据点集中攻城。" : ""}</p>${hasPartyTroops() ? '<button class="gold" onclick="toggleRoadOrder()">' + (g.roadFollow ? "继续攻城" : "召回士兵") + "</button>" : ""}`;
   }
   updatePartyButton();
-  if (g.cargo && !g.build && !mode && !move && !siege)
+  if (g.cargo && !heroBuilding() && !mode && !move && !siege)
     $("quest").insertAdjacentHTML(
       "beforeend",
       '<button class="gold" id="deliverCargo" onclick="deliverCargo()">送回入库 · ' +
@@ -405,7 +497,7 @@ function atlas() {
   $("modal").innerHTML =
     "<b>河谷全图　·　" +
     N()[0] +
-    '</b><p>点击地图前往任意位置。金色标记为城镇中心，白框为当前视野。</p><canvas id="atlas" width="1130" height="324"></canvas><div id="atlasLinks">' +
+    '</b><p>点击地图前往任意位置。金色标记为城镇中心，红色为敌国，白框为当前视野。</p><canvas id="atlas" width="1130" height="324"></canvas><div id="atlasLinks">' +
     [2, 0, 1, 3]
       .map(
         (i) =>
@@ -444,6 +536,13 @@ function atlas() {
       a.fillStyle = "#183e30b3";
       a.fillRect(x - 12, y - 14, 24, 26);
     }
+  for (const f of visibleGold()) {
+    a.fillStyle = "#ffcc45";
+    a.strokeStyle = "#503717";
+    a.lineWidth = 6;
+    a.fillRect(f.x - 21, f.y - 21, 42, 42);
+    a.strokeRect(f.x - 21, f.y - 21, 42, 42);
+  }
   for (const [k, x, y] of [...g.b, ...towns]) {
     a.fillStyle = k ? "#faf3da" : "#ffdc69";
     a.strokeStyle = "#4c2d12";
@@ -454,8 +553,18 @@ function atlas() {
     a.stroke();
   }
   for (const p of neighbors) {
+    if (!explored(p.x, p.y)) continue;
     a.fillStyle = "#ef9063";
     a.fillRect(p.x - 24, p.y - 24, 48, 48);
+  }
+  if (g.rival && explored(g.rival.x, g.rival.y)) {
+    a.fillStyle = g.rival.subdued ? "#55d3aa" : "#bd3b32";
+    a.strokeStyle = "#ffe1b2";
+    a.lineWidth = 8;
+    a.beginPath();
+    a.arc(g.rival.x, g.rival.y, 42, 0, Math.PI * 2);
+    a.fill();
+    a.stroke();
   }
   fogLayer(a);
   a.lineWidth = 8;
@@ -477,6 +586,21 @@ function atlas() {
   };
   $("modal").showModal();
 }
+function nearestLot(min, max, anchorX, anchorY, last, kind) {
+  let best = Infinity,
+    lot = null;
+  for (let y = -210; y < 1040; y += 12)
+    for (let x = min; x <= max; x += 10) {
+      const score = Math.hypot(x - anchorX, y - anchorY);
+      if (score >= best || (last && Math.hypot(x - last.x, y - last.y) < 95))
+        continue;
+      if (valid(x, y, false, kind)) {
+        best = score;
+        lot = { x, y };
+      }
+    }
+  return lot;
+}
 function findLot(region = cx > 925) {
   if (!mode || mode === 20) return;
   const local =
@@ -491,18 +615,7 @@ function findLot(region = cx > 925) {
       : null;
   const anchorX = local ? local[0] : here ? cx : center,
     anchorY = local ? local[1] : here ? cy : 411;
-  let best = Infinity,
-    lot = null;
-  for (let y = -210; y < 1040; y += 12)
-    for (let x = min; x <= max; x += 10) {
-      const score = Math.hypot(x - anchorX, y - anchorY);
-      if (score >= best || (last && Math.hypot(x - last.x, y - last.y) < 95))
-        continue;
-      if (valid(x, y)) {
-        best = score;
-        lot = { x, y };
-      }
-    }
+  let lot = nearestLot(min, max, anchorX, anchorY, last, mode);
   if (!lot && last && valid(last.x, last.y)) lot = last;
   if (!lot) {
     suggestion = null;
@@ -521,13 +634,20 @@ function findLot(region = cx > 925) {
   toast(name + " · 点击绿色地块中心开工");
 }
 function select(k) {
+  rallySource = null;
+  if (mode !== k && buildingLock(k)) return toast(buildingLock(k));
+  if (g.build && !normalMode())
+    return toast("已有工地施工中，请等竣工后再选址");
   if (k === 16) return; // Retired building ID retained for saved settlements.
   suggestion = null;
   if ([3, 4, 11].includes(g.q)) return toast("请先完成救援");
   if (g.opening) return;
-  if (move || siege || g.job || g.build) return;
+  if (move || siege || g.job || heroBuilding()) return;
   scoutingOrder = false;
-  stopWalk();
+  if (g.q < 10) stopWalk();
+  if (normalMode() && !mode) {
+    requestedBuilders = selectedBuilders();
+  }
   mode = mode === k ? 0 : k;
   if (mode === 20) {
     cx = sites[3].x;
@@ -539,7 +659,7 @@ function select(k) {
 }
 function action() {
   gatherMenu = false;
-  if (move || siege || g.job || g.build) return;
+  if (move || siege || g.job || heroBuilding()) return;
   if (!mode && specialActions[g.q]) return specialActions[g.q][1]();
   if (mode || M()[0]) select(mode || M()[0]);
   else {
@@ -555,11 +675,14 @@ function finish() {
     title = M()[1];
   rewardMission();
   creditExisting();
-  if ([4, 8, 9, 11, 17].includes(done) && !(done === 8 && g.roamed))
-    centerHome();
-  if (done === 9 || done === 17) {
-    g.x = g.b[0][1] - 2;
-    g.y = g.b[0][2] + 60;
+  if ([4, 8, 11].includes(done) && !(done === 8 && g.roamed)) centerHome();
+  if (done === 9) g.meeting = [g.x, g.y];
+  if (done === 10) delete g.meeting;
+  if ([2, 3, 9, 10, 17].includes(done)) {
+    g.roamed = true;
+    cx = g.x;
+    cy = g.y;
+    zoom(1);
   }
   const matched = g.q - done - 1;
   toast(
@@ -568,7 +691,7 @@ function finish() {
       : title +
           " 完成 · " +
           (done === 9
-            ? "第二章开启"
+            ? "发现两名移民，点击身边的金色标记接应"
             : matched
               ? "已达成后续 " + matched + " 项目标"
               : [4, 11].includes(done)
@@ -596,22 +719,24 @@ function blockingTrees(x, y, k = mode) {
   }
   return result;
 }
-function valid(x, y, ignoreTrees = false) {
+function valid(x, y, ignoreTrees = false, kind = mode) {
   if (
+    (g.build && siteOverlap(x, y, kind)) ||
     seaLocked(x) ||
     lostSite(x, y) >= 0 ||
     !explored(x, y) ||
+    nearGold(x, y, kind === branch ? 148 : 98) ||
+    rivalNear(x, y, 210) ||
     neighbors.some((p) => Math.hypot(x - p.x, y - p.y) < 175) ||
     peaks.some(([a, b]) => Math.hypot(a - x, b - y) < 74)
   )
     return false;
-  if (mode === 20)
+  if (kind === 20)
     return (
       !count(20) && Math.hypot(x - sites[3].x - 29, y - sites[3].y - 17) < 85
     );
 
   return !(
-    (!coastalMap() && Math.abs(x - 575) < 142 && y > 200 && y < 409) ||
     sites.some(
       (s, i) => i !== 0 && activeSite(i) && Math.hypot(x - s.x, y - s.y) < 86,
     ) ||
@@ -622,7 +747,7 @@ function valid(x, y, ignoreTrees = false) {
     x > (recipe ? world.right - 40 : 3500) ||
     (g.q <= 8 && Math.hypot(x - missions[8][4], y - missions[8][5]) < 95) ||
     (g.q < 4 && Math.hypot(x - missions[3][4], y - missions[3][5]) < 78) ||
-    (mode === branch &&
+    (kind === branch &&
       ![
         [-110, 0],
         [110, 0],
@@ -643,29 +768,38 @@ function valid(x, y, ignoreTrees = false) {
     x < (recipe ? world.left + 40 : -1650) ||
     y < -220 ||
     y > 1040 ||
-    g.b.some(
-      ([id, a, b]) =>
-        Math.hypot(a - x, b - y) <
-        (mode === branch && id === 0
-          ? 310
-          : mode === branch || id === 0
-            ? 157
-            : 91),
-    ) ||
-    (!ignoreTrees && blockingTrees(x, y).length > 0) ||
+    g.b.some((b) => overlapsPlot(x, y, kind, b)) ||
+    (!ignoreTrees && blockingTrees(x, y, kind).length > 0) ||
     (!coastalMap() && Math.hypot(x - 575, y - 398) < 40) ||
     (!coastalMap() && Math.abs(y - 411) < 54 && x > 750 && x < 1145) ||
     Math.hypot(x - missions[9][4], y - missions[9][5]) < 64
   );
 }
-function click(x, y) {
+function click(x, y, extend = false) {
+  if (rallySource) return placeRally(x, y);
   if (siege) return battleOrder(x, y);
   if (scoutingOrder) {
     scoutingOrder = false;
     return exploreTo(x, y);
   }
   if (g.founding) return settle(x, y);
-  if (!mode && !siege && pickPartyUnit(x, y)) return;
+  if (!mode && choosingDestination)
+    return commandChoice(choosingDestination, x, y, extend);
+  if (!mode && g.sortie) {
+    const column = columns().find((s) =>
+      s.units.some((m) => Math.hypot(x - m.x, y - m.y + 17) < 23),
+    );
+    if (column) {
+      selectColumn(column);
+      return borderReport();
+    }
+  }
+  if (!mode && enemyTargetAt(x, y)) return borderReport();
+  if (!mode && !siege && pickPartyUnit(x, y, extend)) return;
+  if (chosen.size) {
+    clearChoice();
+    if (!mode) return;
+  }
   if (seaLocked(x)) return toast("建造渡船后即可前往外岛");
   if (
     !mode &&
@@ -674,20 +808,30 @@ function click(x, y) {
   )
     return exploreTo(x, y);
   if (!mode && lostSite(x, y) >= 0) return exploreTo(...ruins[lostSite(x, y)]);
+  if (!mode && rivalNear(x, y, 135) && explored(g.rival.x, g.rival.y))
+    return borderReport();
+  if (!mode && g.standard && !combatParty()) {
+    const ore = visibleGold().find(
+      (f) => Math.abs(f.x - x) < 56 && y > f.y - 82 && y < f.y + 20,
+    );
+    if (ore) return goldInfo(ore);
+  }
   if (!mode && nearby(x, y)) return visit(nearby(x, y));
   const atGoal = M()[4] != null && Math.hypot(M()[4] - x, M()[5] - 22 - y) < 65;
-  if (!mode && !move && !siege && !g.job && !g.build && !atGoal) {
+  if (!mode && !move && !siege && !g.job && !heroBuilding() && !atGoal) {
     const target = !combatParty() && wildHit(x, y);
     if (target) return dispatchHunt(target);
   }
   const building = !mode && !atGoal && buildingAt(x, y);
+  if (offline(building)) return ruinedPanel(building);
   if (building && building[0] === 0) return council(building);
-  if (move || siege || g.job || g.build) return;
+  if (move || siege || g.job || heroBuilding()) return;
   if (paused) return toast("请先恢复时间");
   if (building) {
     if (building[0] === 19) return openPasture(building[1], building[2]);
     return building[0] === 10 ? market(building) : improvement(building);
   }
+  if (normalMode() && !mode) return;
   if (!mode && !atGoal && !combatParty()) {
     const i = sites.findIndex(
       (s, i) =>
@@ -719,14 +863,7 @@ function click(x, y) {
   }
   let [k, , , , u, v] = M();
   if (mode) {
-    if (
-      mode !== 20 &&
-      suggestion &&
-      Math.hypot(x - suggestion.x, y - suggestion.y) < 22
-    ) {
-      x = suggestion.x;
-      y = suggestion.y;
-    }
+    [x, y] = placementPoint(x, y);
     if (mode !== 20 && valid(x, y, true) && !valid(x, y))
       return toast(
         "先砍掉地块内的 " +
@@ -745,22 +882,27 @@ function click(x, y) {
       x = sites[3].x + 29;
       y = sites[3].y + 17;
     }
+    if (g.standard && missingStock(standardCost(mode)))
+      return toast("物资不足 · " + costText(standardCost(mode)));
     if (price[mode].some((v, i) => v > g.r[i]))
       return toast("资源不足，点击底部采集补充物资");
-    price[mode].forEach((v, i) => changeStock("建造", i, -v));
     beginBuild(mode, x, y);
     return;
   }
   if (!k && Math.hypot(u - x, v - 22 - y) < 65) {
-    g.scouting = false;
-    g.walk = null;
-    g.roamed = false;
-    move = heroPath(u, v);
-    save();
-    ui();
-    return;
+    return goToMission(u, v);
   }
   walkTo(x, y);
+}
+function goToMission(u, v) {
+  g.scouting = false;
+  g.walk = null;
+  g.roamed = false;
+  if (g.q === 10 && g.meeting && Math.hypot(g.x - u, g.y - v) < 1)
+    return finish();
+  move = heroPath(u, v);
+  save();
+  ui();
 }
 canvas.oncontextmenu = (e) => e.preventDefault();
 const contacts = new Map();
@@ -781,13 +923,24 @@ canvas.onpointerdown = (e) => {
   if (contacts.size === 1) {
     ignoreTap = false;
     drag = [e.clientX, e.clientY, cx, cy];
+    if (
+      e.button === 0 &&
+      e.pointerType === "mouse" &&
+      !mode &&
+      !siege &&
+      !scoutingOrder &&
+      !g.founding
+    )
+      boxStart = [e.clientX, e.clientY];
   } else {
     ignoreTap = true;
+    boxStart = null;
     pinch = gesture();
   }
 };
 canvas.onpointermove = (e) => {
   pointer = [e.clientX, e.clientY];
+  mouseEdge = e.pointerType === "mouse";
   if (!contacts.has(e.pointerId)) return;
   contacts.set(e.pointerId, pointer);
   if (pinch) {
@@ -799,6 +952,7 @@ canvas.onpointermove = (e) => {
   } else if (drag) {
     if (Math.hypot(drag[0] - e.clientX, drag[1] - e.clientY) >= 6)
       ignoreTap = true;
+    if (boxStart) return;
     cx = drag[2] + (drag[0] - e.clientX) / S;
     cy = drag[3] + (drag[1] - e.clientY) / S;
     zoom(1);
@@ -813,10 +967,13 @@ function releasePointer(e) {
     Math.hypot(drag[0] - e.clientX, drag[1] - e.clientY) < 6;
   pinch = contacts.size >= 2 ? gesture() : null;
   drag = contacts.size ? [...contacts.values().next().value, cx, cy] : null;
-  if (tap)
+  if (boxStart && !tap) return finishBox(e);
+  boxStart = null;
+  if (tap && e.button !== 1)
     (e.button === 2 ? contextOrder : click)(
       cx + (e.clientX - innerWidth / 2) / S,
       cy + (e.clientY - innerHeight / 2) / S,
+      e.shiftKey,
     );
 }
 canvas.onpointerup =
@@ -839,20 +996,45 @@ canvas.addEventListener(
   },
   { passive: false },
 );
+let mouseEdge = false;
+window.addEventListener("blur", () => {
+  mouseEdge = false;
+});
+function panAtEdge(seconds) {
+  if (
+    !pointer ||
+    !mouseEdge ||
+    drag ||
+    mapFitted ||
+    $("modal").open ||
+    $("start").open ||
+    document.hidden
+  )
+    return;
+  const axis = (pos, size) =>
+    pos < 16 ? (pos - 16) / 16 : pos > size - 16 ? (pos - size + 16) / 16 : 0;
+  const dx = axis(pointer[0], innerWidth),
+    dy = axis(pointer[1], innerHeight);
+  if (!dx && !dy) return;
+  cx += (dx * seconds * 600) / S;
+  cy += (dy * seconds * 600) / S;
+  zoom(1);
+}
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.1, (now - last) / 1000) * rate;
+  const elapsed = Math.min(0.1, (now - last) / 1000);
+  let dt = elapsed * rate;
   last = now;
   if (!g) return;
-  if (!paused && !$("modal").open) {
+  if (!paused && !$("modal").open && !g.standard?.defeat) {
     let old = g.time;
     g.time += dt;
     if (
       g.returning &&
       (g.time - g.returning.start >= g.returning.travel ||
         g.job ||
-        g.build ||
+        heroBuilding() ||
         move)
     )
       g.returning = null;
@@ -874,11 +1056,22 @@ function frame(now) {
     }
     tickTurrets();
     tickOrders();
+    if (g.standard) tickStudies();
     if (dt > 0) tickGarrison(dt);
-    if (dt > 0) scheduleLabor();
+    if (dt > 0) {
+      if (Math.floor(old) !== Math.floor(g.time)) autoSeedFields();
+      scheduleLabor();
+      tickSteward();
+      tickRival(dt);
+      if (g.standard?.defeat) return;
+      if (Math.floor(old) !== Math.floor(g.time)) tickCare();
+      updateBorder();
+    }
     tickWorkers(dt);
+    tickCaravans(dt);
     tickPastures();
     if (Math.floor(old / 5) !== Math.floor(g.time / 5)) {
+      tickNature();
       income().forEach((v, i) => changeStock("城镇与学院补给", i, v));
       stock();
       save();
@@ -931,15 +1124,21 @@ function frame(now) {
         g.x += ((x - g.x) * s) / d;
         g.y += ((y - g.y) * s) / d;
       }
-      cx = g.x;
-      cy = g.y;
-      zoom(1);
+      if (!drag) {
+        cx = g.x;
+        cy = g.y;
+        zoom(1);
+      }
     }
   }
   if (!paused && !$("modal").open && dt > 0) tickParty(dt);
+  panAtEdge(elapsed);
+  followSortie();
   survey();
+  healthMarks.length = 0;
   partyTargets.length = 0;
   let t = g.time;
+  const hasGLTerrain = terrainGL.paint();
   c.save();
   c.translate(innerWidth / 2, innerHeight / 2);
   c.scale(S, S);
@@ -953,48 +1152,61 @@ function frame(now) {
       seaPattern,
     );
   }
-  c.drawImage(land, world.left, world.top);
+  if (!hasGLTerrain) c.drawImage(land, world.left, world.top);
   if (!coastalMap())
     for (let i = 0; i < 110; i++) {
       const x = 924 + 37 * Math.sin(i * 17) + 4 * Math.cos(t + i),
         y = ((i * 123.5 + t * 4) % 1280) - 260;
       oval(x, y, 2.7 + 2 * Math.sin(i + t * 2), 0.7, "#c2e5ec55");
     }
-  at(sites[0].x, sites[0].y, 1, drawGrove);
+  beginDepth();
+  drawGrove();
+  drawGoldFields();
   drawNeighbors();
-  highlightTree();
+  drawCaravans();
+  drawRival();
+
   if (g.walk && !chart) walkMarker();
-  for (const building of [...g.b].sort((a, b) => a[2] - b[2])) {
-    const [k, x, y] = building;
-    if (k === 0) townCenter(building);
-    else {
-      if (isTurret(building)) turret(x, y, building);
-      else house(k, x, y, N()[1], t);
-      if (k !== 8 || !building[4]?.troops) occupants(k, x, y, t);
-      rankBadge(building);
-      if ([5, ...trainingSites, 15].includes(k)) drawWorkshop(building, t);
-    }
-  }
+  for (const building of g.b)
+    scenery(building[2], () => {
+      const [k, x, y] = building;
+      if (offline(building)) {
+        paintEnemySite(g.rival, { x, y, hp: 0 });
+        if (trainingSites.includes(k)) drawWorkshop(building, t);
+        return;
+      }
+      if (k === 0) townCenter(building);
+      else {
+        if (isTurret(building)) turret(x, y, building);
+        else house(k, x, y, N()[1], t);
+        if (k !== 8 || !building[4]?.troops) occupants(k, x, y, t);
+        rankBadge(building);
+        if (fallow(building)) tag(x, y - 61, "待补种", "#663418ef");
+        if ([5, ...trainingSites, 15, 22].includes(k))
+          drawWorkshop(building, t);
+      }
+    });
   if (g.q <= 8 && g.b.length > 1)
-    house(5, missions[8][4], missions[8][5], "#563636", t);
+    scenery(missions[8][5], () =>
+      house(5, missions[8][4], missions[8][5], "#563636", t),
+    );
+  if (g.build)
+    worksites().forEach((site, i) =>
+      scenery(site.y, () => drawBuild(site, normalMode() ? i + 1 : 0)),
+    );
+  paintScenery();
+  highlightTree();
   wildlife(t);
   drawGather(t);
   residents(t);
-  if (g.build) drawBuild();
   if (g.returning) {
     const r = g.returning;
     walkPath(pathTo(r.x, r.y), 1 + (t - r.start) / r.travel, "male", 1.35);
   }
   if (g.q === 10) {
-    villager(
-      missions[10][4] - 20,
-      missions[10][5] + 8,
-      315,
-      null,
-      "female",
-      1.1,
-    );
-    villager(missions[10][4] + 14, missions[10][5] + 7, 225, null, "male", 1.1);
+    const [x, y] = M().slice(4);
+    villager(x - 31, y + 9, 315, null, "female", 1.1);
+    villager(x + 31, y + 9, 225, null, "male", 1.1);
   }
   if (g.q < 4 && g.b.length > 1) {
     sprite("tent2", missions[3][4], missions[3][5] + 10, 1);
@@ -1041,7 +1253,7 @@ function frame(now) {
     [4, 8, 11].includes(g.q) &&
     !(g.q === 8 && hasPartyTroops()) &&
     !g.job &&
-    !g.build
+    !heroBuilding()
   )
     for (let i of [-1, 1])
       villager(
@@ -1052,37 +1264,54 @@ function frame(now) {
         g.q === 8 ? "guard" : i === 1 ? "female" : "male",
         1.1,
       );
-  if (!g.job && !g.build && !g.returning) {
-    oval(g.x, g.y, 16, 7, "#ffdf74");
-    oval(g.x, g.y, 13, 5, "#777743");
-    villager(
-      g.x,
-      g.y,
-      g.angle ?? 315,
-      move || g.walk ? g.steps || 0 : null,
-      g.scouting
-        ? "scout"
-        : {
-            2: "scout",
-            3: "medic",
-            4: "medic",
-            8: "captain",
-            9: "scout",
-            10: "scout",
-            11: "medic",
-            17: "scout",
-          }[g.q] || "male",
-      1.38,
-    );
+  if (!normalMode() && !g.job && !heroBuilding() && !g.returning) {
+    person(g.x, g.y, () => {
+      groundDetail(() => {
+        oval(g.x, g.y, 16, 7, "#ffdf74");
+        oval(g.x, g.y, 13, 5, "#777743");
+      });
+      villager(
+        g.x,
+        g.y,
+        g.angle ?? 315,
+        move || g.walk ? g.steps || 0 : null,
+        g.scouting
+          ? "scout"
+          : {
+              2: "scout",
+              3: "medic",
+              4: "medic",
+              8: "captain",
+              9: "scout",
+              10: "scout",
+              11: "medic",
+              17: "scout",
+            }[g.q] || "male",
+        1.38,
+        g.cargo ? tripCargo[g.cargo.i] : false,
+      );
+    });
   }
   let x = M()[4] ?? g.x,
-    y = (M()[5] ?? g.y) - 52 + 4 * Math.sin(t * 3);
+    y =
+      (M()[5] ?? g.y) -
+      (g.q === 10 && g.meeting ? 73 : 52) +
+      4 * Math.sin(t * 3);
 
+  drawGarrison();
+  drawRefuge();
+  drawParty();
+  for (const s of columns()) drawParty(s.units, true);
+  finishDepth();
+  paintRallies();
+  paintLife();
+  paintChoice();
+  drawBorderLabels();
+  drawBuildingDamage();
   drawVolley();
   fogLayer(c);
+  previewFormation();
   drawReach();
-  drawGarrison();
-  drawParty();
   if (g.walk && chart) walkMarker();
   if (g.founding && pointer) {
     const ax = cx + (pointer[0] - innerWidth / 2) / S,
@@ -1104,20 +1333,22 @@ function frame(now) {
   } else if (mode) {
     if (suggestion) {
       const { x, y } = suggestion;
-      poly("#78ef9177", x - 59, y, x, y - 29, x + 59, y, x, y + 29);
-      line("#d5ff99", 2, x - 59, y, x, y - 29, x + 59, y, x, y + 29, x - 59, y);
+      plotOutline(mode, x, y, "#78ef9177", "#d5ff99");
       oval(x, y, 12, 10, "#234d30");
       line("#e8ffbd", 3, x - 6, y, x - 1, y + 4, x + 6, y - 5);
     }
     if (pointer) {
       let a = cx + (pointer[0] - innerWidth / 2) / S,
         b = cy + (pointer[1] - innerHeight / 2) / S;
-      if (suggestion && Math.hypot(a - suggestion.x, b - suggestion.y) < 22) {
-        a = suggestion.x;
-        b = suggestion.y;
-      }
+      [a, b] = placementPoint(a, b);
       const ok = valid(a, b);
-      oval(a, b, 48, 21, ok ? "#b4fa85aa" : "#ef3426aa");
+      plotOutline(
+        mode,
+        a,
+        b,
+        ok ? "#b4fa8566" : "#ef342666",
+        ok ? "#d5ff99" : "#ff7660",
+      );
       if (!ok && valid(a, b, true))
         for (const id of blockingTrees(a, b)) {
           const [tx, ty] = treePosition(id);
@@ -1134,7 +1365,7 @@ function frame(now) {
     !siege &&
     !g.job &&
     !g.opening &&
-    !g.build &&
+    !heroBuilding() &&
     !g.returning &&
     !mode
   ) {
@@ -1147,6 +1378,7 @@ function frame(now) {
   }
   c.restore();
   orderHint();
+  paintMiniMap(now);
 }
 $("toast").textContent = "正在铺设河谷地图…";
 prepare()
@@ -1157,7 +1389,11 @@ prepare()
       if (performance.getEntriesByType("navigation")[0]?.type === "reload")
         key = sessionStorage.getItem("river-active");
     } catch {}
-    if (readSave(key)) resumeSlot(key);
+    if (location.hash === "#ranger") {
+      history.replaceState(null, "", location.href.split("#")[0]);
+      lobby();
+      $("rangerMode").click();
+    } else if (readSave(key)) resumeSlot(key);
     else lobby();
     window.addEventListener("pagehide", save);
     document.addEventListener("visibilitychange", () => {

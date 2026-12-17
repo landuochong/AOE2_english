@@ -101,11 +101,36 @@
       font: bold 18px Georgia;
       border-right: 1px solid #ffffff24;
     }
+    #goldStock {
+      color: #ffda77;
+      font-variant-numeric: tabular-nums;
+    }
+    #goldStock span {
+      font: 600 .87em system-ui, sans-serif;
+    }
+    #goldStock span::before {
+      content: "";
+      display: inline-block;
+      margin-right: 6px;
+      width: 1.2em;
+      height: .76em;
+      background: linear-gradient(#fff3a1 35%, #f5ba38 36% 75%, #bc7714 76%);
+      clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+    }
+    @media (max-width: 720px) {
+      #goldStock span::before { display: none; }
+      #stock:has(#goldStock) { max-width: 98vw; }
+      #stock:has(#goldStock) div { min-width: 0; flex-wrap: wrap; justify-content: center; }
+    }
     #clock {
       right: 20px;
       top: 20px;
       padding: 9px 13px;
     }
+    #clock #music { color: #ffdb8d; font-size: 18px; padding: 3px 6px; min-width: 29px; }
+    #clock #music[aria-pressed="false"] { color:#c4c6bd; }
+    @media (max-width:430px) { #clock #day {display:none} }
+    #musicVolume { vertical-align:middle; accent-color:#ecbc68; max-width:42%; }
     #clock button {
       font-weight: bold;
       padding: 7px;
@@ -121,6 +146,62 @@
       border: 1px solid #c7dd8266;
       border-radius: 4px;
       margin-top: 6px;
+    }
+    #quest [lang=en] {color:#ffe1a0;line-height:1.4;margin:6px 0;font-family:Georgia,serif;font-size:16px}
+    #townStatus {display:block;margin-top:8px;color:#addfce}
+    #quest #stewardToggle {margin-top:4px;padding:4px 8px;font-size:12px}
+    #quest {max-height:calc(100dvh - 172px - var(--tools-height, 100px));overflow-y:auto}
+    #border { right:20px; top:86px; padding:0; }
+    #border:has(button:empty) { display:none; }
+    #borderButton { padding:8px 14px; color:#ffdbac; font-size:13px; }
+    #borderButton.alert, #borderReport h3 span { background:#88362a; color:#fff1ce; }
+    #borderReport h3 span { padding:3px 8px; border-radius:4px; font:13px system-ui; }
+    #borderReport .targetList {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+    #borderReport .targetList button {border:1px solid #997c4b;margin:0;padding:8px 4px;font-size:13px}
+    #borderReport .targetList button[aria-pressed=true] {background:#83442b;color:#ffe5a4}
+    .sortieOptions {padding:12px;border:1px solid #be9f625c;border-radius:7px;margin:10px 0;background:#142d29}
+    .sortieOptions strong {color:#ffdb8a}
+    #borderReport button:disabled {opacity:.45}
+    #damageReport {padding:10px;background:#102926;margin:10px 0;border-radius:6px}
+    #damageReport summary {cursor:pointer;color:#f2cf86}
+    .damageLine {display:flex;gap:6px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #ddbb795e}
+    .damageLine div {flex:1}
+    .damageLine small {display:block}
+    #modal .damageLine button {width:auto;padding:6px 9px;font-size:13px}
+    #borderReport p {margin:8px 0}
+    #borderReport small { line-height:1.7; }
+    #borderReport [lang=en] { color:#ffda92; font:17px Georgia; }
+    @media(max-width:980px) {
+      #border {top:148px;right:10px;}
+      #borderButton {padding:5px 8px;}
+    }
+    #worksite {
+      right: 20px;
+      top: 134px;
+      display: block;
+      width: 234px;
+      padding: 12px 14px;
+    }
+    .normalGame #worksite {max-height: min(42vh,360px); overflow-y:auto}
+    .capital {background:#102926;border:1px solid #dcb57155;padding:10px;border-radius:6px;margin:8px 0}
+    .capital small,#capitalStatus {display:block;color:#f2d69e;margin:4px 0}
+    .siteRow {margin-top:8px;border-top:1px solid #e4bb7044;padding-top:6px}
+    .siteRow div {display:flex;justify-content:space-between;align-items:center}
+    #worksite .recallHelpers {margin-top:5px;width:100%;color:#f4d698;background:#183631}
+    .siteRow progress {width:100%;height:8px;accent-color:#eaca78;display:block;margin:5px 0}
+    .siteRow small {font-size:12px;letter-spacing:0}
+    #worksite:empty { display: none; }
+    #worksite h3 { font: bold 15px system-ui; margin: 5px 0 0; }
+    #buildProgress { width: 100%; accent-color: #eaca78; }
+    #worksite .buildActions { display: flex; justify-content: space-between; gap: 4px; margin-top: 8px; }
+    #worksite button { font-size: 12px; padding: 5px; border: 1px solid #e2bc7566; border-radius: 4px; }
+    #worksite button:first-child { color: #ffe1a0; }
+    @media (max-width: 980px) {
+      #worksite { top: 185px; right: 10px; padding: 8px; width: 216px; }
+      #worksite h3, #worksite small { display: inline; font: 12px system-ui; letter-spacing: normal; }
+      #worksite em { display: block; }
+      #worksite progress { display: block; height: 6px; margin: 4px 0; }
+      #worksite .buildActions { margin-top: 4px; }
     }
     #quest:empty {
       display: none;
@@ -650,6 +731,7 @@
       }
     }
     body.lobby > section,
+    body.lobby > #terrainGL,
     body.lobby > #map {
       visibility: hidden;
     }
@@ -718,9 +800,36 @@
       border-color: #ffce71;
       box-shadow: inset 0 0 0 1px #ffce71;
     }
-    #start #newGame {
-      margin: 16px 0 8px;
-    }
+    .playStyle {display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .playStyle label {flex:1;cursor:pointer;border:1px solid #d8b37655;border-radius:6px;padding:8px;color:#ead8af;background:#112b27}
+    .playStyle label:has(:checked){border-color:#efc475;background:#3c452e;color:#ffdb87}
+    #classicVisibility:not([hidden]) {display:block;margin:12px 0;color:#ead8af;cursor:pointer;font-size:14px}
+    #classicFog {accent-color:#efc475;vertical-align:middle}
+    .playStyle input {accent-color:#efc475;margin-right:6px}
+    .playStyle small {display:block;margin:3px 0 0 22px;font-size:12px}
+    .matchModes {flex-direction:column}
+    .training {margin:10px 0;padding:10px;background:#112727;border:1px solid #ddbb795e;border-radius:6px}
+    .training small {display:block;margin:5px 0}
+    #modal .training button {display:inline-block;width:auto;margin:4px;padding:6px 10px}
+    .training .queued {color:#ffdb94}
+    .normalGame #followSelected {display:none}
+    .matchModes,.ageActions { display:flex;gap:8px;margin:12px 0 6px; }
+    .matchModes button,.ageActions button { flex:1; border:1px solid #ddbb795e; border-radius:5px; padding:7px; }
+    .ageActions button:first-child {background:#edc578;color:#182b28;font-weight:bold}
+    #studyClock {color:#a9efcb}
+    #modal:has(#techBook) {width:min(1120px,95vw); max-height:87vh;overflow:auto;padding:0 20px 20px}
+    #techBook header {display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#203534;padding:12px 0;z-index:1}
+    #techBook header button {width:auto;margin:0;padding:7px 12px}
+    .ages {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
+    .ages .ageColumn {display:block;position:static;box-shadow:none;border-color:#dabb7340;background:#11272799}
+    .ages .current {border-color:#ffda85;background:#355049}
+    .ageColumn small,.studies small {line-height:1.5}
+    .ageColumn button,.studies button {text-align:left;padding:9px}
+    .ageColumn button:disabled,.studies button:disabled {opacity:.74}
+    .ageColumn strong,.studies strong {color:#ffdb94}
+    @media(max-width:900px){.ages {grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:530px){.ages {grid-template-columns:1fr}}
+
     #start aside {
       border-left: 1px solid #e4bb7044;
       padding-left: 20px;
@@ -868,6 +977,45 @@
         bottom: calc(34px + var(--tools-height, 110px));
       }
     }
+    #selectBox {position:fixed;pointer-events:none;background:#ffdf7220;border:1px solid #ffe181;z-index:2}
+    #unitOrders:not([hidden]) {position:fixed;top:94px;left:20px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:min(306px,92vw);padding:9px 12px;border:1px solid #ae9157;background:#142d29f5;color:#ffe39c;border-radius:8px;font-size:13px;z-index:4}
+    @media(max-width:980px){#unitOrders:not([hidden]){top:149px;left:8px;max-width:min(295px,86vw)}}
+    #unitOrders button,#unitOrders select,#columnShape {background:#304a40;color:#ffedc6;padding:5px 8px;border:1px solid #ffffff30;border-radius:5px;font-size:13px}
+    #unitOrders button[aria-pressed="true"] {background:#edc578;color:#152a24}
+    #unitOrders small {width:100%;color:#e6d9b9}
+    #miniDock,#zoom #miniToggle {display:none}
+    .normalGame #zoom #miniToggle {
+      display:block;position:absolute;left:0;bottom:calc(100% + 10px);
+      height:36px;width:auto;white-space:nowrap;padding:0 10px;
+      background:#193530f5;border:1px solid #d8b776;color:#ffdf97;
+      font-size:13px;border-radius:6px
+    }
+    .normalGame #miniDock:not([hidden]) {
+      display:block;position:absolute;right:0;bottom:calc(100% + 53px);
+      width:100%;padding:5px;background:#132b29f7;
+      border:1px solid #dfba76;box-shadow:0 2px 8px #101a19a0;border-radius:7px
+    }
+    #miniMap {display:block;width:100%;height:92px;touch-action:none;cursor:crosshair;border-radius:3px}
+    #miniKey {display:flex;justify-content:space-around;font-size:11px;color:#e4d8be;margin-top:4px}
+    #miniKey span::before {content:"";display:inline-block;width:7px;height:7px;background:var(--dot);margin-right:4px;border-radius:50%}
+    @media(max-width:560px){
+      .normalGame #zoom #miniToggle {left:auto;right:82px}
+      .normalGame #miniDock:not([hidden]) {width:min(280px,93vw)}
+    }
+    .normalGame #worksite {max-height:clamp(76px,calc(100vh - 402px),360px)}
+    @media(max-width:1110px){
+      .normalGame #worksite {max-height:clamp(76px,calc(100vh - 475px - var(--tools-height,90px)),310px)}
+    }
+    @media(max-width:670px) {
+      .normalGame #unitOrders:not([hidden]) {top:188px;max-width:calc(100vw - 18px);padding:6px 8px}
+      .normalGame #unitOrders small {display:none}
+      .normalGame:has(#unitOrders:not([hidden])) #worksite:not(:empty) {top:267px;max-height:92px}
+      .normalGame:has(#unitOrders:not([hidden])) #miniDock:not([hidden]) {z-index:5}
+    }
+    @media(max-height:715px) and (max-width:560px){
+      .normalGame #miniDock:not([hidden]) {position:fixed;right:10px;bottom:auto;top:188px;z-index:6}
+      .normalGame:has(#unitOrders:not([hidden])) #miniDock:not([hidden]) {top:267px}
+    }
     #zoom #party {
       position:absolute; right:0; bottom:calc(100% + 10px);
       width:auto; min-width:62px; padding:0 10px; white-space:nowrap;
@@ -903,6 +1051,7 @@
       title="查看物资收支"
     ></section>
     <section id="clock">
+      <button type="button" id="music" aria-label="背景音乐">♫</button>
       <em id="day"></em><button onclick="pause()" id="play">Ⅱ</button
       ><button
         id="speed"
@@ -914,12 +1063,35 @@
         1×
       </button>
     </section>
+    <section id="border"><button id="borderButton" onclick="borderReport()"></button></section>
+    <section id="worksite" aria-label="村民施工进度"></section>
     <section id="quest"></section>
     <section id="tools"></section>
+    <div hidden id="selectBox"></div>
+    <div hidden id="unitOrders">
+      <strong id="choiceCount"></strong>
+      <button hidden id="cancelJobs" onclick="cancelSelectedJobs()" title="保留当前任务，清除已选村民的后续安排">清空待办</button>
+      <button onclick="commandChoice('stop')">停止</button>
+      <button id="followSelected" onclick="commandChoice('follow')">跟随游侠</button>
+      <button onclick="commandChoice('home')">归营</button>
+      <button onclick="clearChoice()" aria-label="取消选择">×</button>
+      <button id="moveSelected" onclick="armDestination()">点地移动</button>
+      <button hidden id="advanceSelected" onclick="armDestination('advance')">沿途迎战</button>
+      <button hidden id="patrolSelected" onclick="armDestination('patrol')">往返巡逻</button>
+      <select hidden id="formation" aria-label="行军阵形" onchange="selectFormation()"><option value="block">方阵</option><option value="line">横队</option><option value="column">纵队</option><option value="loose">疏散阵</option></select>
+      <select id="groupNumber" aria-label="编队编号"><option value="1">1 队</option><option value="2">2 队</option><option value="3">3 队</option><option value="4">4 队</option><option value="5">5 队</option><option value="6">6 队</option><option value="7">7 队</option><option value="8">8 队</option><option value="9">9 队</option></select>
+      <button onclick="saveGroup()">保存编队</button>
+      <small>右键移动 · Shift 右键追加 · 左键框选 · Shift 加选</small>
+    </div>
     <section id="zoom">
+      <div id="miniDock" hidden>
+        <canvas id="miniMap" width="560" height="184" aria-label="战局小地图" title="左键拖动视角 · 右键移动选中单位 · Shift 追加路线"></canvas>
+        <div id="miniKey"><span style="--dot:#ffdb74">城镇</span><span style="--dot:#91efa3">村民</span><span style="--dot:#75d9ff">部队</span><span style="--dot:#ff5647">敌军</span></div>
+      </div>
+      <button id="miniToggle" aria-controls="miniDock">小地图</button>
       <button id="party" hidden onclick="partyMenu()">组队</button>
-      <button id="hero" title="定位主角（空格）" onclick="locateHero()">
-        主角
+      <button id="hero" title="定位游侠（空格）" onclick="locateHero()">
+        游侠
       </button>
       <button id="overview" onclick="atlas()">全图</button>
       <button id="zoomOut" title="缩小" onclick="zoom(1 / zoomStep)">−</button>
@@ -934,7 +1106,9 @@
     <script src="art/manifest.js"></script>
     <script src="art/actors.js"></script>
     <script src="valley.js"></script>
+    <script src="terrain-gl.js"></script>
     <script src="world.js"></script>
+    <script src="depth.js"></script>
     <script src="trips.js"></script>
     <script src="art/fishing.js"></script>
     <script src="resources.js"></script>
@@ -946,15 +1120,40 @@
     <script src="turrets.js"></script>
     <script src="siege.js"></script>
     <script src="workshops.js"></script>
+    <script src="health.js"></script>
+    <script src="care.js"></script>
+    <script src="refuge.js"></script>
     <script src="party.js"></script>
+    <script src="formation.js"></script>
+    <script src="march.js"></script>
+    <script src="commands.js"></script>
     <script src="orders.js"></script>
     <script src="economy.js"></script>
     <script src="travel.js"></script>
     <script src="art/coastlines.js"></script>
     <script src="seaways.js"></script>
+    <script src="sight.js"></script>
     <script src="expedition.js"></script>
     <script src="sessions.js"></script>
+    <script src="commerce.js"></script>
+    <script src="farms.js"></script>
     <script src="labor.js"></script>
+    <script src="placement.js"></script>
+    <script src="nature.js"></script>
+    <script src="stewardship.js"></script>
+    <script src="combat.js"></script>
+    <script src="sortie.js"></script>
+    <script src="defense.js"></script>
+    <script src="rival.js"></script>
+    <script src="minerals.js"></script>
+    <script src="standard.js"></script>
+    <script src="strategy.js"></script>
+    <script src="crew.js"></script>
+    <script src="stronghold.js"></script>
+    <script src="damage.js"></script>
+    <script src="training.js"></script>
+    <script src="music.js"></script>
+    <script src="minimap.js"></script>
     <script src="game.js"></script>
   </body>
 </html>

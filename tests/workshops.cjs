@@ -63,7 +63,7 @@ const { chromium } = require("playwright-core"),
     });
     assert.ok(await p.isDisabled("[data-make=catapult]"));
     await p.click("#cancelOrder");
-    assert.deepEqual(await run(() => g.r.slice(0, 3)), [28575, 29215, 29000]);
+    assert.deepEqual(await run(() => g.r.slice(0, 3)), [29755, 29815, 29825]);
     await p.click("#raise");
     await p.click("[data-make=cart]");
     assert.equal(

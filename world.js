@@ -59,6 +59,7 @@ const sprites = {},
 sources.grass = ["art/15009_normal_grass.png"];
 sources.dry = ["art/15007_dry_grass.png"];
 async function prepare() {
+  await terrainGL.setup();
   await loadActors("art/valley/");
   await Promise.all(
     Object.entries(sources)
@@ -70,7 +71,7 @@ async function prepare() {
         sprites[key] = await Promise.all(
           paths.map(async (path) => {
             const img = new Image();
-            img.src = path;
+            img.src = window.localTerrain?.[path] || path;
             await img.decode();
             return img;
           }),
@@ -90,6 +91,15 @@ async function prepare() {
 function sprite(key, x, y, s = 1, frame = 0) {
   const list = sprites[key],
     img = list[Math.floor(frame) % list.length];
+  if (key.startsWith("tree") && typeof coverImage === "function")
+    coverImage(
+      img,
+      x - (img.width * s) / 2,
+      y - img.height * s,
+      img.width * s,
+      img.height * s,
+      y,
+    );
   const smooth = c.imageSmoothingEnabled;
   if (img.width <= 48 && img.height <= 52 && s * c.getTransform().a >= 1)
     c.imageSmoothingEnabled = false;
@@ -109,6 +119,26 @@ function tile(x, y) {
 }
 const onLand = (x, y) => ground.has(tile(x, y));
 function shadow(x, y, w, h, opacity = 0.35) {
+  groundDetail(() => paintShadow(x, y, w, h, opacity));
+}
+function groundDetail(draw) {
+  if (typeof drawingBody !== "undefined" && drawingBody) {
+    const layer = depthLayers[2];
+    layer.save();
+    layer.setTransform(c.getTransform());
+    const body = c;
+    c = layer;
+    try {
+      draw();
+    } finally {
+      c = body;
+      layer.restore();
+    }
+    return;
+  }
+  draw();
+}
+function paintShadow(x, y, w, h, opacity) {
   at(x, y, 1, () => {
     c.scale(w, h);
     const f = c.createRadialGradient(0, 0, 0, 0, 0, 1);
@@ -119,6 +149,7 @@ function shadow(x, y, w, h, opacity = 0.35) {
 }
 let seaPattern;
 function paintMap() {
+  terrainGL.invalidate();
   land.width = land.width;
   c = land.getContext("2d");
   c.translate(-world.left, -world.top);

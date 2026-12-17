@@ -141,7 +141,7 @@ const { chromium } = require("playwright-core"),
         initResources();
         g.time += 30;
         scheduleLabor();
-        const occupied = [];
+        const occupied = crowdGrid();
         const positions = Array.from({ length: 8 }, () =>
           workerPosition({ x: 575, y: 412 }, occupied),
         );
@@ -155,6 +155,27 @@ const { chromium } = require("playwright-core"),
       }),
       [true, 2, 1, 1, 8],
     );
+    // Compare the accelerated exclusion check with the previous full scan,
+    // including negative map coordinates and exact edges of the exclusion box.
+    await p.evaluate(() => {
+      const grid = crowdGrid(),
+        points = [];
+      for (let i = 0; i < 200; i++) {
+        const x = ((i * 97) % 820) - 410,
+          y = ((i * 47) % 480) - 240;
+        grid.add(x, y);
+        points.push([x, y]);
+        for (const dx of [-27, -26.9, 0, 26.9, 27])
+          for (const dy of [-34, -33.9, 0, 33.9, 34]) {
+            const u = x + dx,
+              v = y + dy;
+            const match = points.some(
+              ([a, b]) => Math.abs(u - a) < 27 && Math.abs(v - b) < 34,
+            );
+            if (grid.overlaps(u, v) !== match) throw Error("crowd cell edge");
+          }
+      }
+    });
     console.log(
       "PASS default, toggle, reserves, priorities, timing, delivery, depleted mine, lock, party, old saves and spacing",
     );
